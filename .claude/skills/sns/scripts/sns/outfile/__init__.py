@@ -198,6 +198,7 @@ class OutFile:
         self.count = 0
         self.state, self.complete, self.last_stop = None, False, None
         self.stream = None
+        outside_data(path)  # again: a folder on the way may have changed while the read connected
         try:
             self.stream = os.fdopen(_open(self.path, os.O_RDWR | os.O_CREAT), 'r+b')
             fcntl.flock(self.stream, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -67,7 +67,7 @@ or outside it. Read is pre-approved only under {approved}."""
 PREAPPROVED = '~/.local/state/agentic-sns'
 
 def state_folder():
-    """The state folder as this install resolves it, for the map: SKILL.md allowed-tools pre-approves Read there only."""
+    """The state folder as this install resolves it, for the map (Read is pre-approved under PREAPPROVED only)."""
     folder = str(data_dir())
     home = str(Path.home())
     if folder == home or folder.startswith(home + '/'):
@@ -223,7 +223,7 @@ def common(word, flags, spec, tab):
         lines.append('; '.join(more) + '.')
     if '--out' in flags:
         lines.append('--out FILE: ' + ('whole pages (a little over --limit)' if '--limit' in flags else 'the records')
-                     + ', one line to stdout; Read it unasked in the state\'s out/.')
+                     + ', one line to stdout; in the state\'s out/ or outside it.')
     lines += ['failure: one JSON envelope (error, message, fix) if nothing was read; else the records read (exit 8).',
               f'{word} schema result: fields, stop reasons, exit codes; {word} schema: record kinds.']
     return '\n'.join(lines)

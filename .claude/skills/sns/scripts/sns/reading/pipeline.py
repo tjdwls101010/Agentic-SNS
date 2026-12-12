@@ -172,7 +172,6 @@ def run(platform, invocation, *, command, target, identity, reader, window=None,
     options = invocation.options
     out_path = options.get('out')
     public = identity
-    saved.prune()  # the first read after a day removes day-old result files, whatever this read finds
     identity = with_window(identity, options)  # a different window is a different query for handles and files
     connection, reading = None, None
     try:
@@ -181,6 +180,8 @@ def run(platform, invocation, *, command, target, identity, reader, window=None,
                 raise SnsError('argument', 'This surface never ends by itself (a ranked or endless feed), so --out '
                                            'needs --limit to know when to stop.', 'Add --limit N.')
             outfile.check_path(out_path)
+        saved.prune()  # the first read after a day removes day-old result files, whatever it finds (not a refused one)
+        if out_path:
             reading = _settled(out_path, platform, command, target, identity)
         if reading is None:
             connection = Connection(platform, invocation)

@@ -11,6 +11,8 @@ import json
 import os
 import time
 
+import pytest
+
 
 from sns import outfile
 from tests.sns.x.scenes import ACCOUNT, known_tab, queries, query_result, rerun, run, state
@@ -281,6 +283,51 @@ def test_the_rest_of_the_state_folder_stays_refused_even_through_out(browser, da
         assert code == 2 and 'state directory' in json.loads(out)['message'], (path, out)
     assert queries(browser) == [] and kept.read_text() == '{"kept": true}'
     assert sorted(p.name for p in protected.iterdir()) == [] and not (data_dir / 'results' / '2.json').exists()
+
+
+def test_a_link_in_out_followed_by_a_climb_is_judged_where_it_opens(browser, data_dir):
+    """out/sub links into the protection folder: out/sub/../p.ndjson reads as out/p.ndjson by its letters, but opens
+    in the protection folder, so it is refused; so is the same climb through a link outside the state (review of S1)."""
+    protected = data_dir / 'x' / 'u0' / 'protection'
+    (protected / 'child').mkdir(parents=True)
+    (data_dir / 'out').mkdir()
+    (data_dir / 'out' / 'sub').symlink_to(protected / 'child', target_is_directory=True)
+    known_tab(browser)
+    (data_dir.parent / 'link').symlink_to(protected / 'child', target_is_directory=True)
+    for path in (f'{data_dir}/out/sub/../p.ndjson', f'{data_dir.parent}/link/../p.ndjson'):
+        code, out, _ = saved(browser, path)
+        assert code == 2 and 'state directory' in json.loads(out)['message'], (path, out)
+    assert queries(browser) == [] and sorted(p.name for p in protected.iterdir()) == ['child']
+
+
+def test_another_spelling_of_the_state_folder_on_a_case_blind_disk_is_the_same_folder(browser, tmp_path, monkeypatch):
+    """macOS volumes ignore case by default: STATE/results names the same folder as state/results, so it is refused
+    the same way; STATE/out/ is the same out/ and allowed (review of S1)."""
+    state = tmp_path / 'state'
+    (state / 'results').mkdir(parents=True)
+    if not (tmp_path / 'STATE').exists():
+        pytest.skip('this disk tells cases apart')
+    monkeypatch.setenv('SNS_DATA_DIR', str(state))
+    known_tab(browser)
+    code, out, _ = saved(browser, tmp_path / 'STATE' / 'results' / 'r.ndjson')
+    assert code == 2 and 'state directory' in json.loads(out)['message'], out
+    assert queries(browser) == [] and list((state / 'results').iterdir()) == []
+    (state / 'out').mkdir()
+    browser.respond('x.query', card()).respond('x.query', timeline(tweet('11')))
+    code, out, _ = saved(browser, tmp_path / 'STATE' / 'out' / 'a.ndjson')
+    assert code == 0, out
+
+
+def test_a_refused_file_is_left_as_it_was_even_when_a_read_would_clean_it_up(browser, data_dir):
+    """The refusal comes before anything changes: a day-old result file named as --out is not removed by the
+    cleanup that a read which goes ahead runs (review of S1)."""
+    (data_dir / 'results').mkdir(parents=True)
+    old = data_dir / 'results' / 'old.json'
+    old.write_text('{}')
+    os.utime(old, (time.time() - 3 * 86400,) * 2)
+    known_tab(browser)
+    code, out, _ = saved(browser, old)
+    assert code == 2 and old.read_text() == '{}' and queries(browser) == [], out
 
 
 def test_a_folder_below_out_is_not_made_for_the_user(browser, data_dir):

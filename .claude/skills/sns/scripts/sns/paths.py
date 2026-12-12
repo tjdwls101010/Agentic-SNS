@@ -67,19 +67,38 @@ def out_dir():
     return data_dir() / 'out'
 
 
+def _within(place, folder, strict):
+    """Whether `place` is `folder` (unless strict) or below it, by name or, for an existing folder, by identity (a
+    disk that ignores case, a folder reached through a link)."""
+    names = {Path(os.path.normpath(folder)), Path(os.path.realpath(folder))}
+    if any(name in place.parents or (not strict and name == place) for name in names):
+        return True
+    try:
+        identity = os.stat(folder)
+    except OSError:
+        return False
+    for candidate in place.parents if strict else (place, *place.parents):
+        try:
+            if os.path.samestat(os.stat(candidate), identity):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def outside_data(path):
     """Refuse a user file (an --out path) that would sit inside the skill's state directory, or inside an old data/;
-    a file strictly below <state>/out/ is the one exception, when the path both as written and with every link
-    followed stays there (out itself, a link out of it into the state, or a climb with .. is refused)."""
-    written = Path(os.path.normpath(Path(path).expanduser().absolute()))
-    followed = Path(os.path.realpath(written))
-    for data in filter(None, (data_dir(), SKILL_DIR / 'data')):
+    a file strictly below <state>/out/ is the one exception, when the path by its letters, where it opens (every link
+    before its last part followed) and where its last part leads all stay there (out itself, a link out of it into the
+    state, or a climb with .. is refused)."""
+    target = Path(path).expanduser().absolute()
+    places = (Path(os.path.normpath(target)), Path(os.path.realpath(target.parent)) / target.name,
+              Path(os.path.realpath(target)))
+    state = data_dir().absolute()
+    for data in filter(None, (state, SKILL_DIR / 'data')):
         data = data.absolute()
-        homes = {data, Path(os.path.realpath(data))}
-        outs = {home / 'out' for home in homes} if data == data_dir().absolute() else set()
-        for place in (written, followed):
-            if any(place == home or home in place.parents for home in homes) and \
-                    not any(out in place.parents for out in outs):
+        for place in places:
+            if _within(place, data, False) and not (data == state and _within(place, out_dir().absolute(), True)):
                 raise SnsError('argument', f'The --out file would sit inside the skill\'s state directory ({data}).',
                                f'Pass --out a file in {out_dir()}/, or a path outside {data} (and outside the '
                                'skill folder).')
