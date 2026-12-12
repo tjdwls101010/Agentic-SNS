@@ -107,7 +107,7 @@ DOCTOR = {
     'object': 'doctor',
     'description': 'What Facebook adds to doctor\'s results[0] (the fields every platform has are in schema result): '
                    'the dedicated tab and which read queries the page has loaded. doctor opens the tab when none is '
-                   'open (about 30 requests the page makes itself while it loads, measured) and otherwise makes no '
+                   'open (about 30 requests the page makes itself while it loads) and otherwise makes no '
                    'request; with --unblock it makes one more, a feed read, whose answer decides.',
     'fields': {
         'tab': 'object — {target_id, opened_now}: the dedicated www.facebook.com tab and whether this command opened '

@@ -40,7 +40,7 @@ POST = {
                           'was checked',
         'card': 'object|null — a card: {kind, title, description, domain, url} for a link preview (url the '
                 'destination), {kind, poll: {choices: [{label, count}], final, ends_at}} for a poll (poll fields '
-                'follow X\'s known card keys and were not seen live when this skill was built), {kind, space_url} '
+                'follow X\'s known card keys, unconfirmed live), {kind, space_url} '
                 'for a space',
         'article': 'object|null — an X article: {id, title, preview, text}; text is the whole article in a post read '
                    '(null in lists, where X sends the title and preview only)',
@@ -177,7 +177,7 @@ SPACE = {
 NOTIFICATION = {
     'object': 'notification',
     'description': 'One of this account\'s notifications, as X words it. Only X\'s suggestions (suggested_by_x) were '
-                   'seen live while building the skill; the other event names follow X\'s icons and are unverified.',
+                   'confirmed live; the other event names follow X\'s icons and are unverified.',
     'fields': {
         'kind': 'string — notification',
         'id': 'string',

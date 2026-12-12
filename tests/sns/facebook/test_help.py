@@ -96,5 +96,5 @@ def test_replies_says_a_deeper_branch_is_one_batch():
 def test_notifications_say_that_reading_marks_nothing_and_how_older_ones_are_read():
     text = ' '.join(help_of('me').split())
     assert 'Reading the list sends no seen or read change' in text
-    assert 'the unseen count stayed as it was' in text and 'see previous' in text
+    assert 'did not change the unseen count' in text and 'see previous' in text
     assert 'stopped=not_built' in text and 'requests: 1 per page.' in text

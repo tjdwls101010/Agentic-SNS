@@ -203,3 +203,13 @@ def test_chars_clips_each_excerpt_and_zero_shows_what_was_received(naver):
     naver.respond(M, '/api/search/v1/post', json=search_page(post_items(2, content='가' * 400)))
     code, out, _ = naver.run('naver-blog', 'search', '카페', '--chars', '0')
     assert '가' * 400 in out and '…' not in out
+
+
+def test_a_dated_post_search_without_a_limit_reads_every_page_until_naver_has_no_more(naver):
+    """E14: Naver filters a post search's dates itself, so a dated search reads on (its requests: line says so)."""
+    naver.logged_in()
+    naver.respond(M, '/api/search/v1/post', json=search_page(post_items(30)))
+    naver.respond(M, '/api/search/v1/post', json=search_page(post_items(3, start=31)))
+    code, out, _ = naver.run('naver-blog', 'search', '카페', '--since', '2026-10-01', '--until', '2026-10-19')
+    assert code == 0, out
+    assert naver.paths().count('/api/search/v1/post') == 2

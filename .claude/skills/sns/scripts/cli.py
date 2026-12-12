@@ -39,13 +39,15 @@ EXIT_CODES = {
     10: 'a named limit (an X operation, a Reddit bucket) ran out before any record: not an account problem, other '
         'commands still work, the message gives the time',
 }
-# The same table in a few words, one line per code in each command's --help and packed into the top-level map; the
-# full meaning is EXIT_CODES, which schema result prints.
-EXIT_SUMMARY = {0: 'read, or stopped where more: resumes', 2: 'bad arguments, handle, file or URL',
-                3: 'Aside or the tab failed', 4: 'login needed, or the account changed',
-                5: 'blocked: a person must clear it, or rate-limited before any record',
-                6: 'a request failed before any record', 7: 'explicitly nothing', 8: 'partial',
-                9: 'not readable by this account', 10: 'a named limit ran out before any record'}
+# The same table in a few words, packed into the top-level map and into each command's --help (its codes only, at
+# most three lines); the full meaning is EXIT_CODES, which schema result prints.
+EXIT_SUMMARY = {0: 'done, or stopped where it resumes', 2: 'bad argument', 3: 'Aside or the tab failed',
+                4: 'login needed or account changed', 5: 'blocked, or held until a time', 6: 'a request failed',
+                7: 'nothing found', 8: 'partial', 9: 'not readable by this account',
+                10: 'a named limit ran out'}
+# What a read whose dates the platform filters itself does without --limit (the shared reader reads a server-filtered
+# window on): said in that command's requests: line.
+WINDOW_TO_END = '{when} and no --limit: every page until {title} has no more (add --limit to cap).'
 KIND_EXIT = {'records': 0, 'resumable': 0, 'complete': 0, 'maintenance': 0, 'argument': 2, 'aside': 3, 'login': 4,
              'blocked': 5, 'failed': 6, 'empty': 7, 'partial': 8, 'unavailable': 9, 'scope_limit': 10}
 
@@ -191,7 +193,10 @@ def shared_commands(platform):
                        'in the Aside browser first. SNS_ASIDE_ACCOUNT (or SNS_ASIDE_ACCOUNT_<PLATFORM>) picks the '
                        'Aside account; SNS_IDLE_SECONDS sets when an unused dedicated tab is emptied (default 300, '
                        'off to keep it).', *([TABS[platform.key]] if platform.key in TABS else [])],
-            'exits': (0, 2, 3, 4, 5, 6, 10),
+            # Reddit's and Naver Blog's account check can say the account is unreadable (9); only a Reddit bucket is a named
+            # limit doctor reports (10) — X records an operation's limit and goes on, and the others hold the account (5)
+            'exits': (0, 2, 3, 4, 5, 6) + ((9,) if platform.key in ('reddit', 'naver_blog') else ())
+                     + ((10,) if platform.policy.scope == 'bucket' else ()),
         },
         'schema': {
             'help': 'Describe results, NDJSON output files and record fields; always JSON, no request.',
@@ -200,7 +205,7 @@ def shared_commands(platform):
                                          'help': 'What to describe; omitted: the list of objects'})],
             'epilog': ['output: one JSON envelope; results holds the requested description (result: the envelope, '
                        'stop reasons, kinds, exit codes, window coverage and the text page\'s record labels; out: the '
-                       'NDJSON file a read writes; the others: record fields), or one line per object.'],
+                       'NDJSON file a read writes; the others: record fields), or the list of objects.'],
             'requests': 'none.',
             'exits': (0, 2),
         },
@@ -210,9 +215,12 @@ def shared_commands(platform):
 def common(word, flags, spec, tab):
     """⑤ of a command's --help: what every read's output holds, said only with the options this command has (when a
     read stops, and the time limit, are schema result's stop reasons)."""
-    lines = ['output: first line "… N shown · stopped=<reason> · requests=<n> · saved=<file>" (the whole '
-             + ('--json result, texts uncut' if '--json' in flags else 'result') + ', kept a day)'
-             + ('; tab opened (+n) is the skill\'s tab loading (doctor --help)' if tab else '') + '.']
+    lines = ['output: first line "… N shown · stopped=<reason> · requests=<n> · saved=<file>"'
+             + ('; tab opened (+n) is the skill\'s tab loading (doctor --help)' if tab else '') + '.',
+             'saved=<file> (if anything was read' + (', no --out' if '--out' in flags else '') + '): the '
+             + ('--json result, texts uncut' if '--json' in flags else 'result')
+             + (', records under sections (each one\'s data)' if spec.get('sections') else ', records under results')
+             + '; a read or the idle cleanup removes it after a day.']
     more = []
     if '--after' in flags:
         more.append('Without --limit' + (' or --out' if '--out' in flags else '') + ' it reads one page unless said '
@@ -224,31 +232,38 @@ def common(word, flags, spec, tab):
     if '--out' in flags:
         lines.append('--out FILE: ' + ('whole pages (a little over --limit)' if '--limit' in flags else 'the records')
                      + ', one line to stdout; in the state\'s out/ or outside it.')
-    lines += ['failure: one JSON envelope (error, message, fix) if nothing was read; else the records read (exit 8).',
+    lines += ['failure: if nothing was read, one JSON envelope (error, message, fix); else what was read, with it '
+              '(exit 8 or its code).',
               f'{word} schema result: fields, stop reasons, exit codes; {word} schema: record kinds.']
     return '\n'.join(lines)
 
 
+def requests_line(spec, platform):
+    """② of a command's --help, under its one-line description: what a read costs, and when it grows by itself."""
+    text = spec['requests']
+    if spec.get('window_to_end'):
+        text += ' ' + WINDOW_TO_END.format(when=spec['window_to_end'], title=platform.title)
+    return 'requests: ' + text
+
+
 def epilog(spec, word, flags, tab):
-    """A command's --help below its arguments: ③ what it reads, ④ requests:, ⑤ the common block, ⑥ exit codes."""
+    """A command's --help below its arguments: ④ what it reads, ⑤ the common block, ⑥ its exit codes."""
     parts = list(spec.get('epilog') or [])
-    if spec.get('requests'):
-        parts.append('requests: ' + spec['requests'])
     if '--json' in flags:
         parts.append(common(word, flags, spec, tab))
-    parts.append('exit codes:\n' + '\n'.join(f'  {code}  {EXIT_SUMMARY[code]}' for code in spec['exits']))
+    parts.append('exit codes:\n' + exit_map(spec['exits'], width=90, gap=' · '))
     return '\n\n'.join(parts)
 
 
-def exit_map(width=110):
-    """The exit codes packed into a few lines for the top-level map."""
+def exit_map(codes=None, width=110, gap='   '):
+    """The exit codes packed into a few lines: every code for the top-level map, a command's own for its --help."""
     lines, line = [], ''
-    for code, meaning in EXIT_SUMMARY.items():
-        entry = f'{code} {meaning}'
-        if line and len(line) + 3 + len(entry) > width:
+    for code in EXIT_SUMMARY if codes is None else codes:
+        entry = f'{code} {EXIT_SUMMARY[code]}'
+        if line and len(line) + len(gap) + len(entry) > width:
             lines.append(line)
             line = ''
-        line = f'{line}   {entry}' if line else f'  {entry}'
+        line = f'{line}{gap}{entry}' if line else f'  {entry}'
     return '\n'.join([*lines, line])
 
 
@@ -382,7 +397,7 @@ def _x_surface(platform):
             'arguments': [(('collection',), {'choices': ME_COLLECTIONS, 'help': 'bookmarks, likes (X shows only your own), notifications, verified or mentions'}),
                           *LIST],
             'epilog': ["In X's order (most recently saved or liked first, as X serves it); each post keeps its own date, not when you saved or liked it. There is no date window: X does not serve these in date order.",
-                       'notifications are X\'s notification tab as records (what happened, when, which accounts and posts); "suggested by X" marks X recommending something, not anyone\'s act. mentions are the posts that mention you. The skill never opens X\'s notifications screen, which marks them as read; the unread count X shows stayed the same for two minutes after a read when this was measured (X\'s own refresh of it was not observed). A notification\'s message names other people.'],
+                       'notifications are X\'s notification tab as records (what happened, when, which accounts and posts); "suggested by X" marks X recommending something, not anyone\'s act. mentions are the posts that mention you. The skill never opens X\'s notifications screen, which marks them as read; the unread count X shows may stay the same for a while after a read (X\'s own refresh of it was not observed). A notification\'s message names other people.'],
             'requests': '1 per page of about 20 posts.',
             'exits': (0, 2, 3, 4, 5, 6, 7, 8, 10),
         },
@@ -467,7 +482,7 @@ def _x_surface(platform):
                           (('--until',), {'type': day, 'metavar': 'DAY', 'help': 'Last day to include, YYYY-MM-DD, in X\'s own days (this account\'s time zone)'}),
                           *LIST],
             'epilog': ["Results are in X's order for this account: top is a ranking, not a sample of opinion; latest is newest first. Accounts with the same or similar names are different results (compare url and their marks). --type accounts refuses --since/--until, and --in communities reads posts in X's order without --type or --sort (exit 2 otherwise).",
-                       "--since/--until are sent as X's since:/until: operators (a query that already has a date operator refuses them, exit 2), so X applies the dates itself: a search read to the end (stopped=exhausted) covers its window, window ... closed (server-filtered); stopped earlier it is still open. X decides which day boundaries those operators use (measured once: until:D ran to the end of D in this account's time zone), so check created_at at the edges.",
+                       "--since/--until are sent as X's since:/until: operators (a query that already has a date operator refuses them, exit 2), so X applies the dates itself: a search read to the end (stopped=exhausted) covers its window, window ... closed (server-filtered); stopped earlier it is still open. X decides which day boundaries those operators use (until:D has run to the end of D in this account's time zone), so check created_at at the edges.",
                        'X allows about 50 searches per 15 minutes for this account (quotes count too); when it runs out the command stops with exit 10 (before any result) or stopped=rate_limited and a more: line (after some), naming when it resets.'],
             'requests': '1 per page of about 20.',
             'exits': (0, 2, 3, 4, 5, 6, 7, 8, 10),
@@ -626,7 +641,7 @@ def _threads_surface(platform):
             'check': check_me,
             'arguments': [(('collection',), {'choices': ME_COLLECTIONS, 'metavar': 'KIND', 'help': 'liked, saved or activity'}), (('--tab',), {'choices': ACTIVITY_FILTERS, 'help': 'App activity filter (default: all); requests means follow requests'}), (('--limit',), {'type': _activity_limit, 'help': 'Rows to show (activity: default 20, 1 to 50)'}), 'chars', 'after', 'out', 'json'],
             'epilog': ["liked and saved: one batch as Threads sends it (stopped=not_paginable), not your whole history. activity: one page in Threads' order (--limit 1 to 50, default 20; no --after or --out); when older activity exists, stopped=not_built and no next page is requested. --tab applies only to activity.",
-                       'Reading the list sends no seen change (the app marks notifications seen only when its activity screen opens, which this skill never does); seen state as observed on 2026-10-22.'],
+                       'Reading the list sends no seen change (the app marks notifications seen only when its activity screen opens, which this skill never does); seen is as Threads reports it when read.'],
             'requests': '1.',
             'exits': (0, 2, 3, 4, 5, 6, 7, 8),
         },
@@ -642,13 +657,14 @@ def _threads_surface(platform):
             'epilog': ['Reads one page in Threads\' order. If Threads says older activity exists, stopped=not_built '
                        'and the coverage line say only this page was read; no next page is requested.',
                        'Reading the list sends no seen change (the app marks notifications seen only when its activity '
-                       'screen opens, which this skill never does); seen state as observed on 2026-10-22.',
+                       'screen opens, which this skill never does); seen is as Threads reports it when read.',
                        'requests: 1.'],
             'exits': (0, 2, 3, 4, 5, 6, 7, 8),
         },
         'search': {
             'help': 'Search posts, tags or accounts.',
             'run': _run(platform.search_search),
+            'window_to_end': 'With --since/--until',
             'arguments': [(('target',), {'help': 'What to search for (a tag without #)'}),
                           (('--type',), {'choices': SEARCH_TYPES, 'default': 'posts',
                                          'help': 'posts (by words), tags (posts under a tag) or accounts (one batch of profiles)'}),
@@ -658,7 +674,7 @@ def _threads_surface(platform):
                           (('--from',), {'metavar': 'ACCOUNT', 'help': 'Posts and tags: only posts by this @handle'}),
                           *LIST],
             'epilog': ["Results are in Threads' order for this account: top is a ranking, not a sample of opinion; recent is newest first. Accounts with the same or similar names are different results (compare url and verified); accounts are one batch, in Threads' order, and refuse --sort recent, --since, --until and --from.",
-                       '--since, --until and --from are filters Threads applies itself (posts and tags), so a filtered search reads on until Threads has no more, and read to the end (stopped=exhausted) it covers its window in either order: window ... closed (server-filtered); stopped by --limit or the time limit, it is still open. The days are judged in the zone the window was made in and keep that span across more:.'],
+                       '--since, --until and --from are filters Threads applies itself (posts and tags); a dated search read to the end (stopped=exhausted) covers its window in either order: window ... closed (server-filtered); stopped by --limit or the time limit, it is still open. The days are judged in the zone the window was made in and keep that span across more:.'],
             'requests': '1 per page of about 10 posts; accounts 1.',
             'exits': (0, 2, 3, 4, 5, 6, 7, 8),
             'check': check_search,
@@ -828,7 +844,7 @@ def _reddit_surface(platform):
                                                                                        'community'}),
                           (('--sort',), {'choices': platform.web_SEARCH_SORTS, 'help': 'relevance (default); new is newest first, '
                                                                               'comments most commented'}),
-                          TIME,
+                          (('--time',), {'choices': platform.web_TIMES, 'help': 'Posts and comments: Reddit\'s period for the ranking; not a date window'}),
                           (('--nsfw',), {'action': 'store_true', 'help': 'Ask for posts marked over 18 too '
                                                                          '(include_over_18=on)'}),
                           *WINDOW, *LIST],
@@ -872,7 +888,7 @@ def _reddit_surface(platform):
                                                                'only)'}),
                           (('--context',), {'type': count, 'help': 'For a comment link: how many of its ancestors Reddit '
                                                                  'sends with it'}),
-                          'chars', 'json'],
+                          (('--chars',), {'type': chars, 'help': 'Characters of each comment to show (default 180; 0 = all); the post is shown in full, and a linked comment too without --chars'}), 'json'],
             'epilog': ['The post is shown in full. Reddit sends up to 500 of its comments, 10 levels deep, in one answer; the rest are gaps. The first batch is shown depth-first within --depth, each [c] line naming the comment it answers (reply-to=); the thread: line counts what Reddit reports (deleted and removed included), what arrived, is shown, is deeper than --depth and is left to expand. more: continues it as a comments command while comments within --depth remain. The first line counts the post and context rows with the comments.',
                        "The sort is the order inside each batch, not across batches. A thread's suggested sort and contest mode (random order, hidden scores) are on the thread: line. comments <a comment's permalink> opens it in full with what hangs under it."],
             'requests': 'the account check (/api/me.json) + 1 (a share link adds 1 per redirect, at most 3).',
@@ -889,7 +905,7 @@ def _reddit_surface(platform):
                                                                'save'}),
                           (('--depth',), {'type': count, 'help': 'Reply levels to show (default 2), counted from the linked '
                                                                'comment for a comment link'}),
-                          'chars', 'after', 'out', 'json'],
+                          (('--chars',), {'type': chars, 'help': 'Characters of each comment to show (default 180; 0 = all); a linked comment is shown in full without --chars'}), 'after', 'out', 'json'],
             'epilog': ['A batch is shown from the snapshot the last post or comments read left (for a day), with no request while it holds unshown comments; then the next gaps are expanded (up to 100 comment ids in one request; a "continue this thread" branch, one request each). A comment Reddit lists but never sends when asked is counted as never sent (deleted or removed). more: is offered while comments within --depth remain; deeper ones, and branches Reddit sent nothing for, are coverage notes (a larger --depth shows the first).',
                        'A comment link is answered from the latest snapshot of its post when it holds that comment; otherwise its subtree is read (1 request).',
                        '--out writes the whole thread: the post once, then every comment flat (parent_id, depth), a page per expansion; the same command resumes it even after its snapshot expired. Branches Reddit will not expand end it partial (8).'],
@@ -1013,6 +1029,7 @@ def _facebook_surface(platform):
         'profile': {
             'help': 'Read a profile\'s or page\'s timeline or photos.',
             'run': _run(platform.screens_profile),
+            'window_to_end': 'With --since/--until',
             'arguments': [(('target',), {'help': 'Profile or page URL, vanity name or numeric id'}),
                           (('--tab',), {'choices': PROFILE_TABS, 'default': 'posts', 'help': 'posts (the timeline) or photos'}),
                           'since', 'until', *LIST],
@@ -1029,7 +1046,7 @@ def _facebook_surface(platform):
             'arguments': [(('target',), {'nargs': '?', 'help': 'Profile or page URL, vanity name or numeric id; omitted for friends'}),
                           (('relation',), {'choices': GRAPH_RELATIONS, 'metavar': 'RELATION', 'help': 'followers (of ACCOUNT) or friends (your own)'}),
                           *LIST],
-            'epilog': ["The first page the Followers tab or your Friends list loads, in Facebook's order; when Facebook says more follow it ends with stopped=not_built (that request was not observed)."],
+            'epilog': ["Reads the first page the Followers tab or your Friends list loads, in Facebook's order; when Facebook says more follow, it ends there with stopped=not_built."],
             'requests': '1.',
             'exits': (0, 2, 3, 4, 5, 6, 7, 8, 9),
             'check': check_graph,
@@ -1088,6 +1105,7 @@ def _facebook_surface(platform):
         'search': {
             'help': 'Search posts, people, pages, groups or videos.',
             'run': _run(platform.search_search),
+            'window_to_end': 'With --since/--until',
             'arguments': [(('target',), {'help': 'What to search for'}),
                           (('--type',), {'choices': SEARCH_TYPES, 'default': 'top', 'help': 'top mixes posts with people, pages and groups in Facebook\'s order'}),
                           (('--recent',), {'action': 'store_true', 'help': 'Posts only (top, posts): Facebook\'s "recent posts" filter'}),
@@ -1098,7 +1116,7 @@ def _facebook_surface(platform):
                        "--recent, --since, --until and --in are for posts (--type top or posts; exit 2 otherwise). --recent, --since and --until are Facebook's post filters: Facebook applies the dates, so reaching the end closes the window as far as search returns posts; results stay in Facebook's order, not by date. A result with no date cannot be placed in a window and is left out and counted. --in searches one group's posts, as the group's own search box does.",
                        "videos: the first page of the videos search screen (video posts; stopped=not_built when Facebook says more follow)."],
             'requests': '1 per page of about 5 results; --in first finds the group id (1, none for a numeric id); videos: 1.',
-            'exits': (0, 2, 3, 4, 5, 6, 7, 8),
+            'exits': (0, 2, 3, 4, 5, 6, 7, 8, 9),
             'check': check_search,
         },
         'about': {
@@ -1129,7 +1147,7 @@ def _facebook_surface(platform):
             'run': _run(platform.screens_me),
             'arguments': [*LIST],
             'epilog': ["The notifications of the account the tab is logged in to, in Facebook's order, each with unseen, seen or read and url: what it points at (post <url> opens a post). Bucket headers and the see-previous button are layout and are left out.",
-                       'Reading the list sends no seen or read change (those are separate requests this skill never sends): reading the first page and an older one, the unseen count stayed as it was (2026-11-16). If Facebook stops accepting a stored notifications query the command ends with exit 6 and does not open the notifications screen to relearn it, because opening that screen is what makes the app mark notifications seen.',
+                       'Reading the list sends no seen or read change (those are separate requests this skill never sends): reading the first page and an older one did not change the unseen count. If Facebook stops accepting a stored notifications query the command ends with exit 6 and does not open the notifications screen to relearn it, because opening that screen is what makes the app mark notifications seen.',
                        'Older notifications come with the query the screen\'s see previous button sends: about 15 first, then 10 a page.',
                        "saved and groups (the groups you joined): only the first page their screens load, in Facebook's order; when Facebook says more follow, stopped=not_built and a coverage line instead of more:. A saved item's url is its own address."],
             'requests': '1 per page.',
@@ -1167,6 +1185,7 @@ def _naver_blog_surface(platform):
         'search': {
             'help': 'Search Naver Blog for posts, blogs or tags, or one blog\'s own posts and tags.',
             'run': _command(platform.search_search), 'check': platform.search_check,
+            'window_to_end': 'Posts or clips with --since/--until',
             'arguments': [(('text',), {'nargs': '+', 'metavar': 'TEXT', 'help': 'What to search for; several words are one '
                                                                                 'query, unquoted'}),
                           (('--type',), {'choices': ['posts', 'blogs', 'tags', 'clips'], 'default': None,
@@ -1180,8 +1199,8 @@ def _naver_blog_surface(platform):
                                                                               '내돈내산 인증 card, a purchase or visit Naver '
                                                                               'recorded (not the word in a title or tag)'}),
                           'limit', 'chars', 'after', 'out', 'json'],
-            'epilog': ["What each search takes (others are refused before any request): posts — --sort, --since/--until (Naver filters by KST day), --own-money; blogs — --sort; tags — --since/--until, applied here (tags are newest first, so the window closes); --in posts — --sort and dates; --in tags — neither, whole tags only. Relevance is Naver's ranking for this account, not a sample.",
-                       'Naver serves at most 1,000 results of any search: the read ends there (stopped=server_capped, a natural end a coverage line names); narrow the words or dates to reach further. A tag result carries no blog name.',
+            'epilog': ["What each search takes (others: exit 2): posts — --sort, --since/--until, --own-money; blogs — --sort; tags — --since/--until, applied here (newest first, so the window closes); clips — --sort, --since/--until; --in posts — --sort and dates; --in tags — neither, whole tags only. Relevance is Naver's ranking for this account, not a sample.",
+                       'A Naver-wide search serves at most 1,000 results: the read ends there; narrow the words or dates to reach further. A tag result carries no blog name.',
                        '--limit counts records. One page is 30 posts or tags, or 20 blogs, clips or in-blog posts, and 10 are shown. ' + PAGE],
             'requests': '1 per page (+1 for a --in domain address). ' + ACCOUNT,
             'exits': (0, 2, 3, 4, 5, 6, 7, 8, 9),
@@ -1198,11 +1217,12 @@ def _naver_blog_surface(platform):
         'post': {
             'help': 'Read one post in full: body, pictures, links, tags, reactions, same-category posts.',
             'run': _command(platform.post_post),
+            'sections': True,
             'arguments': [(('target',), {'help': 'Post URL (blog.naver.com or m.blog.naver.com), '
                                                                     'blogId/logNo, or a naver.me link to a post'}),
                           (('--comments',), {'action': 'store_true', 'help': 'Also read the first page of comments (10 '
                                                                              'comments with their replies; one request)'}),
-                          'chars', (('--out',), {'metavar': 'FILE', 'help': 'Save the post, its sections and its comments '
+                          (('--chars',), {'type': chars, 'help': 'Characters of each comment and listed post to show (default 180; 0 = all); the post itself is always shown in full'}), (('--out',), {'metavar': 'FILE', 'help': 'Save the post, its sections and its comments '
                                                                            'as NDJSON (written only when every section was read)'}),
                           'json'],
             'epilog': ['The body is never clipped. Its label says how much was read: text[full], text[partial: k of n components reduced] (those blocks gave up only their text and pictures) or text[legacy]. Pictures are numbered in place ([image N: caption], [sticker: image N]); images <post> N saves one. links: lists every outbound link with its host and, for commission or marketing hosts, its id.',
@@ -1250,6 +1270,7 @@ def _naver_blog_surface(platform):
         'about': {
             'help': 'Read a blog\'s card, post and clip counts, category tree, notices and popular posts.',
             'run': _command(platform.blog_blog),
+            'sections': True,
             'arguments': [(('target',), {'help': 'Blog id, blog URL (a post URL names its blog), or a '
                                                                     'naver.me link'}),
                           (('--brief',), {'action': 'store_true', 'help': 'Card, counts and categories only (3 requests)'}),
@@ -1312,6 +1333,7 @@ def _naver_blog_surface(platform):
         'monthly': {
             'help': 'Read the blogs of the month: an issue\'s topics, blogs and representative posts.',
             'run': _command(platform.directory_monthly), 'check': platform.directory_check_monthly,
+            'sections': True,
             'arguments': [(('--year',), {'type': positive, 'help': 'Issue year (with --month); omitted: the latest issue'}),
                           (('--month',), {'type': positive, 'help': 'Issue month 1-12 (with --year)'}), 'chars', 'json'],
             'epilog': ['A coverage line names the issue shown. A month with no issue (the current one before it is published) is exit 9 naming the latest, never silently swapped for it. One section per topic lists its blogs, each followed by its first representative posts.'],
@@ -1320,7 +1342,7 @@ def _naver_blog_surface(platform):
         },
     }
 
-    COMMANDS['me'] = {**COMMANDS['graph'], 'help': 'Read your neighbor groups or your 내소식 (news from neighbors).', 'arguments': [(('collection',), {'choices': ['groups', 'news'], 'metavar': 'KIND', 'help': 'groups or news'}), 'limit', 'chars', 'after', 'out', 'json'], 'epilog': ['groups reads your neighbor groups in one page; it takes no --limit, --after or --out.', 'news reads your 내소식: replies to your comments, comments on your posts and other news from neighbors, newest first, 5 a page. Reading marks nothing read: isRead was unchanged after reads on 2026-11-16. The next page is built from the first page\'s fields (lastMessageTimeKey, hasNext) and was not observed with data.'], 'requests': '1 per page after the account check (current-user, 1).', 'more': True}
+    COMMANDS['me'] = {**COMMANDS['graph'], 'help': 'Read your neighbor groups or your 내소식 (news from neighbors).', 'arguments': [(('collection',), {'choices': ['groups', 'news'], 'metavar': 'KIND', 'help': 'groups or news'}), 'limit', 'chars', 'after', 'out', 'json'], 'epilog': ['groups reads your neighbor groups in one page; it takes no --limit, --after or --out.', 'news reads your 내소식: replies to your comments, comments on your posts and other news from neighbors, newest first, 5 a page. Reading marks nothing read (isRead stays as it was). The next page is built from the first page\'s fields (lastMessageTimeKey, hasNext); whether Naver serves that next page is unconfirmed.'], 'requests': '1 per page after the account check (current-user, 1).', 'more': True}
 
     # The closed sets the commands offer (cli.py checks its parser's choices against this).
     CHOICES = {'search.type': ['posts', 'blogs', 'tags', 'clips'], 'search.sort': ['relevance', 'date'], 'profile.tab': ['posts', 'popular', 'notices'], 'graph.relation': ['buddies', 'followers'], 'me.collection': ['groups', 'news'], 'topic.tab': ['newest', 'featured']}
@@ -1425,7 +1447,8 @@ def parser(platforms, hidden=False, commands=None):
                                                  '--help for one.')
         leaves = branch.add_subparsers(dest='command', required=True, metavar='<command>')
         for name, spec in platform_commands.items():
-            leaf = leaves.add_parser(name, help=spec['help'], description=spec['help'], add_help=False,
+            described = spec['help'] + ('\n' + requests_line(spec, platform) if spec.get('requests') else '')
+            leaf = leaves.add_parser(name, help=spec['help'], description=described, add_help=False,
                                      formatter_class=argparse.RawTextHelpFormatter, prog=f'cli.py {word} {name}')
             leaf.add_argument('-h', '--help', action='help', help=argparse.SUPPRESS)
             leaf._positionals.title = 'arguments'  # argparse has no public setter; "positional arguments" in fewer words
