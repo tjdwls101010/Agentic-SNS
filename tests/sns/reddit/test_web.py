@@ -458,3 +458,37 @@ def test_a_next_address_is_sent_as_the_page_named_it_or_refused():
     assert path == '/svc/shreddit/search/' and query == {'q': 'cap', 'type': 'posts', 't': '', 'cursor': 'C'}
     with pytest.raises(SnsError):
         web.search_next_request('/svc/shreddit/search/?q=one&q=two&cursor=C')
+
+
+def test_single_quoted_markers_and_only_a_real_src_count():
+    """Either quote style marks the same attribute; data-src is not src (review of S3b, second round)."""
+    unit = pages.comment('c1', votes=None, post_votes=99).replace('data-testid="search-counter-row"',
+                                                                   "data-testid='search-counter-row'")
+    [found], _ = web.search_results(pages.page(unit), 'comments')
+    assert found['score'] is None
+    with pytest.raises(SnsError) as caught:
+        web.search_results(pages.page().replace('<main>', "<main><div data-testid='search-error-message'>No</div>"),
+                           'posts')
+    assert caught.value.kind == 'empty'
+    document = pages.page(pages.post('p1')).replace('</main>', '<faceplate-partial data-src="/svc/shreddit/search/'
+                                                               '?q=x&amp;cursor=C"></faceplate-partial></main>')
+    assert web.search_results(document, 'posts')[1] is None
+
+
+def test_a_page_whose_next_address_cannot_be_sent_is_a_changed_page():
+    """A next address naming a key twice is refused when the page is read, so no saved state can point at it."""
+    document = pages.page(pages.post('p1'), following='/svc/shreddit/search/?q=one&q=two&cursor=C')
+    with pytest.raises(SnsError) as caught:
+        web.search_results(document, 'posts')
+    assert caught.value.reason == 'shape_changed'
+
+
+def test_a_result_without_its_title_or_community_is_a_changed_page():
+    """A post's title and community, a comment's community, are always on the page: missing, the page changed."""
+    for unit, kind in ((pages.post('p1').replace('&quot;title&quot;: &quot;A title&quot;', '&quot;x&quot;: 1'), 'posts'),
+                       (pages.post('p1').replace('&quot;name&quot;: &quot;example&quot;', '&quot;x&quot;: 1'), 'posts'),
+                       (pages.comment('c1').replace('&quot;name&quot;: &quot;example&quot;', '&quot;x&quot;: 1'),
+                        'comments')):
+        with pytest.raises(SnsError) as caught:
+            web.search_results(pages.page(unit), kind)
+        assert caught.value.reason == 'shape_changed', kind

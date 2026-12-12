@@ -29,7 +29,8 @@ RECORDS = {
                                      'with its comments); UTC ISO-8601 or null',
         'title, text': 'string — as received (text is the body of a text post; [removed] or [deleted] when gone)',
         'subreddit': 'string — the community',
-        'author': 'object — {name, id, url}; id and url are null when unknown, name is [deleted] when unknown',
+        'author': 'object|null — {name, id, url}; id and url are null when unknown, name is [deleted] when unknown; '
+                  'null from search when the page shows no author',
         'edited_at': 'string|null — UTC ISO-8601',
         'score, upvote_ratio': 'number|null — as Reddit shows them; null when not sent',
         'num_comments': 'number|null — Reddit\'s total, deleted and removed comments included; not the number read',
@@ -69,7 +70,8 @@ RECORDS = {
                                      'null',
         'parent_id': 'string — the fullname it answers (t1_ a comment, t3_ the post)', 'post_id': 'string — t3_<id>',
         'text': 'string — as received; > lines quote someone else ([removed] or [deleted] when gone)',
-        'author': 'object — {name, id, url}; id and url are null when unknown, name is [deleted] when unknown',
+        'author': 'object|null — {name, id, url}; id and url are null when unknown, name is [deleted] when unknown; '
+                  'null from search when the page shows no author',
         'subreddit': 'string', 'edited_at': 'string|null — UTC ISO-8601',
         'score': 'number|null', 'score_hidden': 'boolean — the community hides new comments\' scores for a while',
         'depth': 'integer — 0 for a comment on the post',

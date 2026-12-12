@@ -22,8 +22,9 @@ VIEWS = {'posts': 'post', 'comments': 'comment', 'subs': 'subreddit', 'users': '
 _UNIT = re.compile(r'<search-telemetry-tracker\b(?=[^>]*\sview-events="search/view/([a-z_]+)")[^>]*>')
 _TRACKER = re.compile(r'<(/?)search-telemetry-tracker\b[^>]*>')
 _CONTEXT = re.compile(r'data-faceplate-tracking-context="([^"]*)"')
-_NEXT = re.compile(r'<faceplate-partial\b[^>]*\bsrc="(/svc/shreddit/(?:r/[A-Za-z0-9_]+/)?search/\?[^"]*)"')
-_EMPTY = re.compile(r'<[a-z][a-z0-9-]*\b[^>]*\sdata-testid="search-error-message"')
+_NEXT = re.compile(r'<faceplate-partial\b[^>]*\ssrc="(/svc/shreddit/(?:r/[A-Za-z0-9_]+/)?search/\?[^"]*)"')
+_EMPTY = re.compile(r'<[a-z][a-z0-9-]*\b[^>]*\sdata-testid=["\']search-error-message["\']')
+_COUNTER = re.compile(r'data-testid=["\']search-counter-row["\']')  # a comment's post's numbers start here
 _NUMBER = r'<faceplate-number\b[^>]*\bnumber="(-?\d+)"[^>]*>\s*</faceplate-number>\s*'
 # What the page does not show of each record: null, not the default a .json record would give it.
 _UNSHOWN = {
@@ -112,8 +113,9 @@ def _post(context, markup):
     identity = _ids(context, 'post', 'id')
     permalink = _first(r'data-testid="post-title"[^>]*\bhref="([^"]+)"', markup) or \
         _first(r'<a\b[^>]*\bhref="([^"]+)"[^>]*\bdata-testid="post-title"', markup)
-    if not identity or not identity.startswith('t3_') or not permalink:
-        raise _changed('a post without its id or address')
+    if not identity or not identity.startswith('t3_') or not permalink or not _ids(context, 'post', 'title') \
+            or not _ids(context, 'subreddit', 'name'):
+        raise _changed('a post without its id, address, title or community')
     data = {'name': identity, 'title': _ids(context, 'post', 'title'), 'permalink': permalink,
             'subreddit': _ids(context, 'subreddit', 'name'), 'author': _ids(context, 'profile', 'name'),
             'author_fullname': _ids(context, 'profile', 'id'),
@@ -133,15 +135,16 @@ def _comment(context, markup):
     permalink = _first(r'<a\b[^>]*\bhref="(/r/[^"]+/comments/[^"]+/' + re.escape((identity or 'x')[3:]) + r'/)"', markup)
     body = re.search(r'<div\b[^>]*\bid="search-comment-' + re.escape(identity or 'x') + r'-post-rtjson-content"[^>]*>'
                      r'(.*?)</div>\s*</span>', markup, re.S)
-    if not identity or not identity.startswith('t1_') or not post_id or not permalink or not body:
-        raise _changed('a comment without its id, address or text')
+    if not identity or not identity.startswith('t1_') or not post_id or not permalink or not body \
+            or not _ids(context, 'subreddit', 'name'):
+        raise _changed('a comment without its id, address, text or community')
     times = re.findall(r'<faceplate-timeago\b[^>]*\bts="([^"]+)"', markup)  # the post's, then the comment's
     after_body = markup[body.end():]
     data = {'name': identity, 'link_id': post_id, 'permalink': permalink, 'body': _plain(body[1]),
             'author': _first(r'/svc/shreddit/user-hover-card/([A-Za-z0-9_-]+)\?commentId=', markup),
             'subreddit': _ids(context, 'subreddit', 'name'),
             'created_utc': _epoch(times[1] if len(times) > 1 else None),
-            'score': _first(_NUMBER + r'votes?\b', after_body.split('data-testid="search-counter-row"')[0], int)}
+            'score': _first(_NUMBER + r'votes?\b', _COUNTER.split(after_body)[0], int)}
     return {**_blank(comment(data), 'comment'), 'post_title': _ids(context, 'post', 'title'),
             **({} if data['author'] else {'author': None})}
 
@@ -191,6 +194,8 @@ def results(document, kind):
             seen.add(record['id'])
             records.append(record)
     following = _first(_NEXT.pattern, document)
+    if following:
+        next_request(following)  # an address that cannot be sent as named is the page's change, not a later loop
     return records, following
 
 
