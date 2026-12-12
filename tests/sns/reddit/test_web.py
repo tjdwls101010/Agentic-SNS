@@ -266,3 +266,38 @@ def test_the_policy_is_the_plans_reddit_row():
     assert PLATFORM.policy == POLICIES['reddit']
     assert (PLATFORM.key, PLATFORM.title, PLATFORM.site, PLATFORM.transport) == ('reddit', 'Reddit', 'reddit.com', 'fetch')
     assert PLATFORM.window.jitter == 600 and PLATFORM.unblock_scope == 'general' and PLATFORM.idle_action is None
+
+
+NETWORK_403 = ('<!DOCTYPE html><html><head><title>Blocked</title></head><body><h1>whoa there, pardner!</h1>'
+               '<p>You\'ve been blocked by network security.</p><p>To continue, log in or use your developer token</p>'
+               '</body></html>')
+
+
+def test_a_network_security_403_is_said_to_answer_the_same_on_a_retry_not_to_be_retried_later():
+    """R4 (A14): Reddit answers some paths from this network with an HTML 403 "blocked by network security". It is a
+    failed request (exit 6, not a person block), but its message and fix say what it is — this path, from this
+    network, the same answer every time — and which other reads may still answer, instead of "retry later"."""
+    for body in (NETWORK_403, NETWORK_403.upper()):
+        envelope = {'status': 403, 'url': 'https://www.reddit.com/search.json?q=x&raw_json=1', 'body': body,
+                    'ratelimit': {}}
+        with pytest.raises(SnsError) as caught:
+            web.classify(envelope, 'listing')
+        error = caught.value
+        assert error.kind == 'failed' and error.reason == 'network_path'
+        assert 'this network' in error.message and 'path' in error.message
+        assert 'same answer' in error.fix and 'retry later' not in error.fix.lower()
+        assert all(word in error.fix for word in ('sub --sort top', 'post', 'profile'))
+
+
+def test_other_html_403s_and_challenges_keep_their_meaning():
+    """Only the network-security page changes: a page mentioning js_challenge is still a person block, and any other
+    HTML 403 or a 5xx is still a failed request that may pass later."""
+    url = 'https://www.reddit.com/r/example/hot.json?raw_json=1'
+    with pytest.raises(SnsError) as caught:
+        web.classify({'status': 403, 'url': url, 'body': '<html>' + NETWORK_403 + 'js_challenge</html>',
+                      'ratelimit': {}}, 'listing')
+    assert caught.value.kind == 'blocked' and caught.value.reason == 'challenge'
+    for status, body in ((403, '<html>forbidden</html>'), (503, NETWORK_403)):
+        with pytest.raises(SnsError) as caught:
+            web.classify({'status': status, 'url': url, 'body': body, 'ratelimit': {}}, 'listing')
+        assert caught.value.kind == 'failed' and 'retry later' in caught.value.fix.lower(), status
