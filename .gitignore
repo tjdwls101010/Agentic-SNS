@@ -2,7 +2,7 @@
 __pycache__/
 *.pyc
 .claude/histories
-tests/sns/captures/
+tests/sns/captures
 contrast/sns/triggers/evals/results/
 docs/video/node_modules/
 docs/video/out/
