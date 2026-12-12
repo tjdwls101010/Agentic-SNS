@@ -415,6 +415,18 @@ def test_a_command_that_makes_no_connection_still_takes_the_old_state_in(world):
     assert code == 0 and world.state()[0]['person']['reason'] == 'challenge'
 
 
+def test_a_number_too_large_for_a_float_in_old_state_is_unreadable_not_a_crash(world):
+    """An old pace.json whose next_allowed_at is an integer too large for a float (10**400) is a broken file like any
+    other: it becomes a block for unreadable state, schema still answers and a read stops before sending (review of
+    S2: it raised OverflowError, a traceback and exit 1)."""
+    skill = install(world.root)
+    old_state(skill, pace=10 ** 400)
+    code, result = world.run(skill, 'schema', 'result')
+    assert code == 0 and result['ok'], result
+    code, result = world.run(skill, 'sub', 'r/python')
+    assert code == 5 and world.state()[0]['person']['reason'] == 'unreadable' and world.requests() == [], result
+
+
 def test_a_valid_block_and_a_broken_file_in_one_old_state_each_stand_in_turn(world):
     """The old state holds a challenge and an unreadable scopes.json: the challenge stands first; once a person clears
     it, the block for the unreadable file takes its place (review of P2, third round)."""
