@@ -44,7 +44,10 @@ _REASONS = {
 
 
 def _number(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:  # an integer no float can hold is no time or count this store could have written
+        return False
 
 
 def _valid_scope(entry):
