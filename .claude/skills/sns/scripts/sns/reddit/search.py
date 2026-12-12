@@ -24,7 +24,7 @@ def search(platform, invocation):
     if kind != 'posts' and (options.get('since') or options.get('until')):
         raise SnsError('argument', '--since and --until apply to posts.', 'Drop them, or search --type posts.')
     if kind in ('subs', 'users') and options.get('time'):
-        raise SnsError('argument', '--time applies to posts and comments.', 'Drop it, or search --type posts.')
+        raise SnsError('argument', '--time applies to posts and comments.', 'Drop it, or search --type posts or comments.')
     shown, sort, sort_words = resolve_sort(options, 'relevance')
     identity = {'sort': shown, 'time': options.get('time'), 'type': kind,
                 'within': f'r/{within}' if within else None, 'nsfw': True if options.get('nsfw') else None}

@@ -45,7 +45,8 @@ KINDS = {
                   'the same --out command resumes.', True),
     'complete': ('The --out file was already final; nothing was read and its result is repeated.', True),
     'maintenance': ('doctor or schema succeeded.', True),
-    'argument': ('Arguments, a handle or an output file were rejected before any request.', False),
+    'argument': ('Arguments, a handle or an output file were rejected: before any request, or after the account '
+                 'check for a continuation that cannot be followed.', False),
     'aside': ('Aside or the browser tab was unavailable, timed out or answered invalidly.', False),
     'login': ('Login is required in the Aside browser, or the platform account changed.', False),
     'blocked': ('A checkpoint, challenge, lock or network block a person must clear (now or saved earlier), an '
@@ -263,7 +264,7 @@ ENVELOPE = {
     'fix': 'string — what to do next; a resumable stop carries one too',
     'coverage': 'array<string> — what this result does not cover: unread parts, left-out entries, response issues',
     'next': 'string — the command that continues this reading; run it as it is (text prints it as more:)',
-    'saved': 'string — the file that keeps this whole result (this same envelope, saved field included) for about a day: open it with Read or Grep instead of asking the platform again; removed by a later read once a day old (unused, it stays); unavailable when it could not be written; absent for doctor, schema, an --out run and a failure before any record',
+    'saved': 'string — the file that keeps this whole result (this same envelope, saved field included) for about a day: open it with Read or Grep instead of asking the platform again; removed once a day old by a later read or the idle cleanup (unused, it stays); unavailable when it could not be written; absent for doctor, schema, an --out run and a failure before any record',
     'out': 'string — the --out file',
     'count': 'integer — records saved in the --out file so far',
     'already_complete': 'boolean — the --out file was final before this run; nothing was read',

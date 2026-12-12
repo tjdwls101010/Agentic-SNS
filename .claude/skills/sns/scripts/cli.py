@@ -183,8 +183,8 @@ def shared_commands(platform):
                        'holds_personal_data and the platform\'s own checks. A saved block is reported as exit 5 without '
                        'touching the browser.',
                        '--unblock keeps the block while it checks with one request; only an answer for the account '
-                       'the block was recorded for lifts it, and anything else leaves it (exit 5 with '
-                       'verification_reason). '
+                       'the block was recorded for lifts it, and anything else leaves it (its exit and '
+                       'verification_reason say why). '
                        + ('When the dedicated tab is gone, opening it is the check (the site loads as when a person '
                           'opens it, and its first look is judged) and nothing more is sent. '
                           if platform.transport == 'tab' else '')
@@ -383,7 +383,7 @@ def _x_surface(platform):
             'arguments': [(('collection',), {'choices': ME_COLLECTIONS, 'help': 'bookmarks, likes (X shows only your own), notifications, verified or mentions'}),
                           *LIST],
             'epilog': ["In X's order (most recently saved or liked first, as X serves it); each post keeps its own date, not when you saved or liked it. There is no date window: X does not serve these in date order.",
-                       'notifications are X\'s notification tab as records (what happened, when, which accounts and posts); "suggested by X" marks X recommending something, not anyone\'s act. mentions are the posts that mention you. The skill never opens X\'s notifications screen, which marks them as read; the unread count X shows may stay the same for a while after a read (X\'s own refresh of it was not observed). A notification\'s message names other people.'],
+                       'notifications are X\'s notification tab as records (what happened, when, which accounts and posts); "suggested by X" marks X recommending something, not anyone\'s act. mentions are the posts that mention you. The skill never opens X\'s notifications screen, which marks them as read; the unread count X shows may stay the same for a while after a read (X may refresh it later on its own). A notification\'s message names other people.'],
             'requests': '1 per page of about 20 posts.',
             'exits': (0, 2, 3, 4, 5, 6, 7, 8, 10),
         },
@@ -916,8 +916,8 @@ def _facebook_surface(platform):
 
     def check_graph(options):
         if options['relation'] == 'friends' and options.get('target'):
-            raise SnsError('argument', 'Only your own friends list is read: another account\'s Friends tab was not '
-                                       'observed.', 'Drop the account: graph friends.')
+            raise SnsError('argument', 'Only your own friends list is read (graph friends takes no account).',
+                           'Drop the account: graph friends.')
         if options['relation'] == 'followers' and not options.get('target'):
             raise SnsError('argument', 'followers needs the profile or page whose followers to read.',
                            'Pass it: graph ACCOUNT followers.')
