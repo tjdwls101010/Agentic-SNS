@@ -349,6 +349,14 @@ def test_an_out_folder_that_is_a_link_into_the_state_widens_nothing(browser, dat
     assert queries(browser) == [] and list((data_dir / 'results').iterdir()) == []
 
 
+def test_a_file_where_the_folder_should_be_is_a_missing_folder(browser, tmp_path):
+    """--out under a regular file is the argument error of a missing folder, not a crash (review of S1, third round)."""
+    (tmp_path / 'file').write_text('')
+    known_tab(browser)
+    code, out, _ = saved(browser, tmp_path / 'file' / 'child.ndjson')
+    assert code == 2 and json.loads(out)['error'] == 'argument' and queries(browser) == [], out
+
+
 def test_a_folder_below_out_is_not_made_for_the_user(browser, data_dir):
     """Only out/ itself is made; a deeper folder that does not exist is refused like any missing --out folder."""
     known_tab(browser)

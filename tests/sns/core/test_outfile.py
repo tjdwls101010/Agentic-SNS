@@ -121,6 +121,20 @@ def test_a_path_inside_the_state_directory_or_in_a_missing_directory_is_refused_
     outfile.check_path(tmp_path / 'fine.ndjson')
 
 
+def test_a_state_folder_named_through_a_link_and_a_climb_is_judged_where_it_is(tmp_path, monkeypatch):
+    """SNS_DATA_DIR=<state>/results/jump/.. with jump a link to <state>/out names <state> itself: results/out is a folder
+    in results, not the state's out/, and is refused; the state's own out/ stays allowed (review of S1)."""
+    state = tmp_path / 'state'
+    (state / 'out').mkdir(parents=True)
+    (state / 'results' / 'out').mkdir(parents=True)
+    (state / 'results' / 'jump').symlink_to(state / 'out', target_is_directory=True)
+    monkeypatch.setenv('SNS_DATA_DIR', f'{state}/results/jump/..')
+    with pytest.raises(SnsError) as caught:
+        outfile.check_path(state / 'results' / 'out' / 'probe.ndjson')
+    assert caught.value.kind == 'argument' and 'state directory' in caught.value.message
+    outfile.check_path(state / 'out' / 'fine.ndjson')
+
+
 def test_peek_of_a_missing_or_empty_file_is_nothing(tmp_path, data_dir):
     assert outfile.peek(tmp_path / 'none.ndjson') is None
     (tmp_path / 'empty.ndjson').write_text('')

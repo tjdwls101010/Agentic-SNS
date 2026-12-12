@@ -43,7 +43,7 @@ def check_path(path):
     target = resolve(path)
     try:
         info = os.lstat(target)
-    except FileNotFoundError:
+    except OSError:  # nothing there yet, or a file where a folder should be (said below as a missing folder)
         info = None
     if info is not None and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):  # as _open, before anything runs
         raise SnsError('argument', 'The --out path must be a regular file with no other links.',

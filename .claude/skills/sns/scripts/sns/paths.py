@@ -71,8 +71,7 @@ def _within(place, folder, strict, follow=True):
     """Whether `place` is `folder` (unless strict) or below it, by name or, for an existing folder, by identity (a
     disk that ignores case, a folder reached through a link). follow=False judges the folder as itself: when it is a
     link, the folder it points to does not count as it."""
-    names = {Path(os.path.normpath(folder))}
-    names.add(Path(os.path.realpath(folder)) if follow else Path(os.path.realpath(folder.parent)) / folder.name)
+    names = {Path(os.path.realpath(folder)) if follow else Path(os.path.realpath(folder.parent)) / folder.name}
     if any(name in place.parents or (not strict and name == place) for name in names):
         return True
     try:
