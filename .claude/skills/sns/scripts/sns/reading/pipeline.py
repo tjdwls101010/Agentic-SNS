@@ -156,8 +156,10 @@ def stops_continuing(failure):
 
 
 def _offers_nothing(failure):
-    """No command to continue with: the stops above, or a refused argument (continuing meets the same refusal)."""
-    return stops_continuing(failure) or (isinstance(failure, SnsError) and failure.kind == 'argument')
+    """No command to continue with: the stops above, a refused argument, or a request the platform refuses from this
+    network every time (reason network_path) — continuing meets the same refusal."""
+    return stops_continuing(failure) or (isinstance(failure, SnsError) and (
+        failure.kind == 'argument' or failure.reason == 'network_path'))
 
 
 def context(platform, command, target, identity, account):

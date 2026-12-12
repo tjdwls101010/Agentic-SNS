@@ -298,3 +298,20 @@ def test_an_out_file_of_the_json_search_is_refused_without_offering_the_same_com
     envelope = json.loads(out)
     assert code == 2 and 'cannot be followed' in envelope['message'] and not envelope.get('next'), envelope
     assert not any(p.startswith(('/svc/', '/search/')) for p in reddit.paths())
+
+
+def test_a_network_block_after_records_offers_no_command_that_would_meet_it_again(reddit, tmp_path):
+    """The network-security 403 says the same request gets the same answer, so after records it keeps them and offers
+    no more: or --out rerun that would send it again (final review)."""
+    following = '/svc/shreddit/search/?q=cap&type=posts&sort=relevance&cursor=CUR1'
+    blocked = {'status': 403, 'body': '<html><p>blocked by network security.</p></html>',
+               'ratelimit': {'used': None, 'remaining': None, 'reset': None}}
+    for out in (None, tmp_path / 'cap.ndjson'):
+        reddit.me()
+        page(reddit, pages.page(pages.post('a'), following=following), q='cap')
+        reddit.respond(blocked, path='/svc/shreddit/search/')
+        code, text, _ = reddit.run('reddit', 'search', 'cap', '--limit', '2', '--json',
+                                   *(['--out', str(out)] if out else []))
+        envelope = json.loads(text)
+        assert code == 8 and not envelope.get('next'), envelope
+        assert envelope.get('count') == 1 if out else [r['id'] for r in envelope['results']] == ['t3_a']

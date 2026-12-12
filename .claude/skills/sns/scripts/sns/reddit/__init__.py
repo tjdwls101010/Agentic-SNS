@@ -23,7 +23,8 @@ def connect(connection):
 RECORDS = {
     'post': {'object': 'post', 'description': 'A post ([p] label). From search: kind, id, url, title, subreddit, '
              'author, created_at, score, num_comments, nsfw, spoiler and excerpt as the search page shows them (each '
-             'null when it shows none); every other field is null (post <url> reads them).', 'fields': {
+             'null when it shows none); every other field is null (post <url> reads them), whatever its type below.',
+             'fields': {
         'kind, id, url, created_at': 'string — kind post; the Reddit fullname t3_<id> (a comment with the same base id, '
                                      't1_, is a different thing); the post\'s permalink (post <url> opens it in full '
                                      'with its comments); UTC ISO-8601 or null',
