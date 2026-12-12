@@ -1,7 +1,8 @@
 """One answer from Reddit → its parsed body, or the failure it means.
 
 Order matters: a rate limit (429) is decided before the body is looked at, then a browser challenge (an HTML 403
-mentioning js_challenge), then server errors and non-JSON bodies, then 404 and 403 reasons, then the logged-out
+mentioning js_challenge), then the network-security 403 (a path Reddit refuses from this network, every time), then
+server errors and non-JSON bodies, then 404 and 403 reasons, then the logged-out
 answers, then whether the body has the shape the request expected. Only a listing or a comment expansion can be
 explicitly empty. A 429 and a challenge are raised as the failure they mean (reason rate_limit / challenge); the client
 turns them into the stop it records (a hold, a person block) before leaving the request's slot.
@@ -56,6 +57,11 @@ def classify(envelope, expect, *, personal=False, wiki=False):
         raise SnsError('blocked', 'Reddit showed a browser challenge for this account.',
                        'Stop. After a person checks Reddit in the Aside browser (and solves the challenge there), '
                        'run doctor --unblock.', reason='challenge')
+    if status == 403 and html and 'blocked by network security' in raw.lower():
+        raise SnsError('failed', 'Reddit blocked this request path from this network (an HTML 403, "blocked by '
+                                 'network security").',
+                       'Sending the same command again gets the same answer; other Reddit reads may still answer '
+                       '(sub --sort top, post, profile).', reason='network_path')
     if status >= 500 or not raw or html:
         raise SnsError('failed', f'Reddit returned an unavailable or non-JSON response (HTTP {status}).', _RETRY)
     try:
