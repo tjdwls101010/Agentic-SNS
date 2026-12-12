@@ -19,11 +19,11 @@ from sns.errors import SnsError
 from sns.reddit.web.records import community, comment, post, user
 
 VIEWS = {'posts': 'post', 'comments': 'comment', 'subs': 'subreddit', 'users': 'people'}
-KINDS = {'posts': 'posts', 'comments': 'comments', 'communities': 'subs', 'people': 'users'}  # the page's type= → --type
-_UNIT = re.compile(r'<search-telemetry-tracker\b(?=[^>]*\bview-events="search/view/([a-z_]+)")[^>]*>')
+_UNIT = re.compile(r'<search-telemetry-tracker\b(?=[^>]*\sview-events="search/view/([a-z_]+)")[^>]*>')
+_TRACKER = re.compile(r'<(/?)search-telemetry-tracker\b[^>]*>')
 _CONTEXT = re.compile(r'data-faceplate-tracking-context="([^"]*)"')
 _NEXT = re.compile(r'<faceplate-partial\b[^>]*\bsrc="(/svc/shreddit/(?:r/[A-Za-z0-9_]+/)?search/\?[^"]*)"')
-_EMPTY = 'data-testid="search-error-message"'
+_EMPTY = re.compile(r'<[a-z][a-z0-9-]*\b[^>]*\sdata-testid="search-error-message"')
 _NUMBER = r'<faceplate-number\b[^>]*\bnumber="(-?\d+)"[^>]*>\s*</faceplate-number>\s*'
 # What the page does not show of each record: null, not the default a .json record would give it.
 _UNSHOWN = {
@@ -53,16 +53,20 @@ def _context(tag):
     return value
 
 
+def _end(document, start):
+    """Where the tracker opened just before `start` closes (trackers nest inside a unit)."""
+    depth = 1
+    for tag in _TRACKER.finditer(document, start):
+        depth += -1 if tag[1] else 1
+        if depth == 0:
+            return tag.start()
+    raise _changed('a result that never ends')
+
+
 def _units(document, view):
-    """(context, markup) of each result of one kind, in the page's order; a unit's markup runs to the next unit."""
-    marks = list(_UNIT.finditer(document))
-    found = []
-    for index, mark in enumerate(marks):
-        if mark[1] != view:
-            continue
-        end = marks[index + 1].start() if index + 1 < len(marks) else len(document)
-        found.append((_context(mark[0]), document[mark.end():end]))
-    return found
+    """(context, markup) of each result of one kind, in the page's order; a unit's markup is what its tracker holds."""
+    return [(_context(mark[0]), document[mark.end():_end(document, mark.end())])
+            for mark in _UNIT.finditer(document) if mark[1] == view]
 
 
 def _first(pattern, markup, convert=None):
@@ -93,6 +97,10 @@ def _blank(record, kind):
     return {**record, **{key: None for key in _UNSHOWN[kind]}}
 
 
+def _flag(value):
+    return value if isinstance(value, bool) else None
+
+
 def _ids(context, *path):
     value = context
     for key in path:
@@ -114,7 +122,10 @@ def _post(context, markup):
             'num_comments': _first(_NUMBER + r'comments?\b', markup, int),
             'over_18': (context.get('post') or {}).get('nsfw'), 'spoiler': (context.get('post') or {}).get('spoiler')}
     excerpt = _ids(context, 'search', 'snippet')
-    return {**_blank(post(data), 'post'), 'excerpt': html.unescape(excerpt) if excerpt else None}
+    return {**_blank(post(data), 'post'), 'excerpt': html.unescape(excerpt) if excerpt else None,
+            'nsfw': _flag((context.get('post') or {}).get('nsfw')),
+            'spoiler': _flag((context.get('post') or {}).get('spoiler')),
+            **({} if data['author'] else {'author': None})}
 
 
 def _comment(context, markup):
@@ -130,8 +141,9 @@ def _comment(context, markup):
             'author': _first(r'/svc/shreddit/user-hover-card/([A-Za-z0-9_-]+)\?commentId=', markup),
             'subreddit': _ids(context, 'subreddit', 'name'),
             'created_utc': _epoch(times[1] if len(times) > 1 else None),
-            'score': _first(_NUMBER + r'votes?\b', after_body.split('Go To Thread')[0], int)}
-    return {**_blank(comment(data), 'comment'), 'post_title': _ids(context, 'post', 'title')}
+            'score': _first(_NUMBER + r'votes?\b', after_body.split('data-testid="search-counter-row"')[0], int)}
+    return {**_blank(comment(data), 'comment'), 'post_title': _ids(context, 'post', 'title'),
+            **({} if data['author'] else {'author': None})}
 
 
 def _community(context, markup):
@@ -140,7 +152,8 @@ def _community(context, markup):
         raise _changed('a community without its id or name')
     data = {'name': identity, 'display_name': name, 'over18': (context.get('subreddit') or {}).get('nsfw'),
             'public_description': _first(r'data-testid="search-subreddit-desc-text"[^>]*>(.*?)</p>', markup, _plain)}
-    return {**_blank(community(data), 'subreddit'),
+    return {**_blank(community(data), 'subreddit'), 'text': data['public_description'],
+            'nsfw': _flag((context.get('subreddit') or {}).get('nsfw')),
             'weekly_visitors': _first(_NUMBER + r'weekly visitors?\b', markup, int)}
 
 
@@ -151,7 +164,8 @@ def _user(context, markup):
     data = {'id': identity[3:], 'name': name,
             'subreddit': {'public_description': _first(r'data-testid="search-subreddit-desc-text"[^>]*>(.*?)</p>',
                                                        markup, _plain)}}
-    return {**_blank(user(data), 'user'), 'karma': _first(_NUMBER + r'karma\b', markup, int)}
+    return {**_blank(user(data), 'user'), 'text': data['subreddit']['public_description'],
+            'karma': _first(_NUMBER + r'karma\b', markup, int)}
 
 
 _READERS = {'post': _post, 'comment': _comment, 'subreddit': _community, 'people': _user}
@@ -162,10 +176,11 @@ def results(document, kind):
     results are — the page's own address for them, path?query — or None. Raises empty when the page says it found
     nothing, and shape_changed when it shows neither results nor that message."""
     view = VIEWS[kind]
+    document = re.sub(r'<!--.*?-->', '', document, flags=re.S)  # what a comment says is not the page
     units = [unit for unit in _units(document, view)
              if view != 'post' or (unit[0].get('action_info') or {}).get('type') in (None, 'post')]
     if not units:
-        if _EMPTY in document:
+        if _EMPTY.search(document):
             raise SnsError('empty', 'Reddit\'s search found nothing for these words.',
                            'Try other words, another --type or a wider --time.')
         raise _changed('no results and no "no results" message')
@@ -184,5 +199,8 @@ def next_request(address):
     parts = urlsplit(address if isinstance(address, str) else '')
     if parts.scheme or parts.netloc or not parts.path:
         raise _changed('a next-results address off the site')
-    return parts.path, dict(parse_qsl(parts.query))
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    if len({key for key, _ in pairs}) != len(pairs):
+        raise _changed('a next-results address that names a value twice')
+    return parts.path, dict(pairs)
 

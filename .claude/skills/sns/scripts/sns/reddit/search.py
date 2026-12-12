@@ -35,10 +35,10 @@ def search(platform, invocation):
     def request(after):
         if after is None:
             return web.route_search_page(text, kind, sort, options.get('time'), within, bool(options.get('nsfw')))
-        if not after.startswith('/svc/shreddit/'):  # a .json search's next page (a fullname), saved before B6
-            raise SnsError('argument', 'This continues a search an earlier version of the skill read.',
-                           'Run the search again without --after (with --out: a new path).')
-        return web.route_search_next(*web.search_next_request(after))
+        if not after.startswith('/svc/shreddit/'):  # a fullname: the .json search's next page, which B6 replaced
+            raise SnsError('argument', 'This continuation does not name a Reddit search page, so it cannot be followed.',
+                           'Search again: run the same reddit search without --after (with --out, a new path).')
+        return web.route_search_next(*web.search_next_request(after), kind)
 
     def read(connection, state, out):
         return read_pages(connection, state, out, request=request, command='search', target=text, identity=identity,

@@ -60,6 +60,7 @@ class Request:
     url: str | None = None       # a share link, requested as a page
     inbox: bool = False          # a /message listing: its t1 children are replies sent to the account
     html: bool = False           # the page a person sees (search), not a .json endpoint
+    results: str | None = None   # a search page: the --type its results are read as (the page's own type= aside)
 
     @property
     def bucket(self):
@@ -144,14 +145,18 @@ def search_page(text, kind, sort, time=None, sub=None, nsfw=False):
                                   'users': 'people'}[kind], sort=sort, t=time)
     if nsfw:
         values['include_over_18'] = 'on'
-    return Request(f'/r/{sub}/search/' if sub else '/search/', values, expect='search_page', html=True)
+    return Request(f'/r/{sub}/search/' if sub else '/search/', values, expect='search_page', html=True, results=kind)
 
 
-def search_next(path, query):
-    """The next results a search page named (its own address for them), checked like any page before it is sent."""
-    request = Request(path, query, expect='search_page', html=True)
-    bucket_of(path, redirected=True, html=True)  # a handle's address that is not a search page is refused here
-    return request
+def search_next(path, query, kind):
+    """The next results a search page named (its own address for them), read as `kind`; an address that is not a
+    search page (a handle the model passed back) is refused before it is sent."""
+    try:
+        bucket_of(path, html=True)
+    except SnsError:
+        raise SnsError('argument', 'This continuation does not name a Reddit search page, so it cannot be followed.',
+                       'Search again: run the same reddit search without --after (with --out, a new path).') from None
+    return Request(path, query, expect='search_page', html=True, results=kind)
 
 
 def related(post_id, after=None):

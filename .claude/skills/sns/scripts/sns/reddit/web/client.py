@@ -187,7 +187,7 @@ class Client:
         try:
             body = self.get(request)
             if request.html:
-                return search_page.results(body, search_page.KINDS[request.query.get('type')])
+                return search_page.results(body, request.results)
         except SnsError as error:
             if error.kind == 'empty':
                 return [], None

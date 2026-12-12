@@ -104,7 +104,7 @@ def test_a_handle_of_the_json_search_is_refused_before_any_request(reddit):
     number = handles.save(old, {'cursor': 't3_old'}, viewer='example_viewer', deadline=None)
     reddit.me()
     code, out, _ = reddit.run('reddit', 'search', 'cap', '--after', str(number))
-    assert code == 2 and 'earlier version' in json.loads(out)['message'], out
+    assert code == 2 and 'cannot be followed' in json.loads(out)['message'], out
     assert '/search/' not in reddit.paths() and not any(p.startswith('/svc/') for p in reddit.paths())
 
 
@@ -249,3 +249,52 @@ def test_a_challenge_on_the_search_page_blocks_every_reddit_read(reddit):
     sent = len(reddit.fetches())
     code, out, _ = reddit.run('reddit', 'feed')
     assert code == 5 and len(reddit.fetches()) == sent
+
+
+def test_the_command_s_type_reads_every_page_whatever_the_next_address_says(reddit):
+    """The next address may leave type out: the page is still read as --type posts (review of S3b: KeyError)."""
+    following = '/svc/shreddit/search/?q=cap&cursor=CUR1'
+    reddit.me()
+    page(reddit, pages.page(pages.post('a'), following=following), q='cap')
+    code, out, _ = reddit.run('reddit', 'search', 'cap', '--json')
+    first = json.loads(out)
+    reddit.me()
+    page(reddit, pages.page(pages.post('b')), path='/svc/shreddit/search/', cursor='CUR1')
+    code, out, _ = reddit.run(*command_of('more: ' + first['next']))
+    assert code == 0 and [r['id'] for r in json.loads(out)['results']] == ['t3_b'], out
+
+
+def test_a_continuation_that_cannot_be_followed_says_to_search_again(reddit):
+    """A handle naming a page that is not a search page is refused before it is sent, saying to search again — not a
+    redirect; an --out file holding the .json search's cursor is refused with no offer to rerun it (review)."""
+    from sns import handles
+    from sns.reading import context
+    from sns.reddit import PLATFORM
+    identity = {'sort': 'relevance', 'time': None, 'type': 'posts', 'within': None, 'nsfw': None}
+    number = handles.save(context(PLATFORM, 'search', 'cap', identity, 'u0'),
+                          {'cursor': '/svc/shreddit/hamburger-menu/'}, viewer='example_viewer', deadline=None)
+    reddit.me()
+    code, out, _ = reddit.run('reddit', 'search', 'cap', '--after', str(number))
+    envelope = json.loads(out)
+    assert code == 2 and 'redirect' not in envelope['message'] and 'search again' in envelope['fix'].lower(), envelope
+    assert not any(p.startswith('/svc/') for p in reddit.paths())
+
+
+def test_an_out_file_of_the_json_search_is_refused_without_offering_the_same_command(reddit, tmp_path):
+    """An --out collection saved by the .json search resumes from a fullname: exit 2, and no next command that would
+    only meet the same refusal (review of S3b)."""
+    from sns.reading import context
+    from sns.reddit import PLATFORM
+    identity = {'sort': 'relevance', 'time': None, 'type': 'posts', 'within': None, 'nsfw': None}
+    path = tmp_path / 'search.ndjson'
+    lines = [{'kind': 'header', 'format': 1, 'platform': 'reddit', 'viewer': VIEWER, 'started_at': '2026-12-01T00:00:00',
+              'context': context(PLATFORM, 'search', 'cap', identity, 'u0')},
+             {'kind': 'post', 'id': 't3_a'},
+             {'kind': 'page', 'state': {'cursor': 't3_old'}, 'ids': ['t3_a'], 'n': 1, 'stop_reason': 'limit_reached',
+              'end': 'interrupted'}]
+    path.write_text(''.join(json.dumps(line) + '\n' for line in lines))
+    reddit.me()
+    code, out, _ = reddit.run('reddit', 'search', 'cap', '--out', str(path), '--json')
+    envelope = json.loads(out)
+    assert code == 2 and 'cannot be followed' in envelope['message'] and not envelope.get('next'), envelope
+    assert not any(p.startswith(('/svc/', '/search/')) for p in reddit.paths())

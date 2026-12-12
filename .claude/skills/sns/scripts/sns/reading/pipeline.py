@@ -149,9 +149,10 @@ class Connection:
 
 
 def stops_continuing(failure):
-    """After a login wall, a person block (or unreadable protection state) or an unavailable target, a continuation
-    would only invite another request; a stop that passes by itself (a hold, a scope limit, the time limit) does not."""
-    return isinstance(failure, SnsError) and (failure.kind in ('login', 'unavailable') or (
+    """After a login wall, a person block (or unreadable protection state), an unavailable target or a refused
+    argument (the same command meets the same refusal), a continuation would only invite another request; a stop that
+    passes by itself (a hold, a scope limit, the time limit) does not."""
+    return isinstance(failure, SnsError) and (failure.kind in ('login', 'unavailable', 'argument') or (
         failure.kind == 'blocked' and failure.reason != 'rate_limited'))
 
 

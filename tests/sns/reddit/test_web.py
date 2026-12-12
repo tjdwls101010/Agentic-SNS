@@ -401,9 +401,60 @@ def test_no_results_is_empty_and_a_page_without_results_or_that_message_is_a_cha
 
 
 def test_a_next_address_is_sent_only_when_it_is_a_search_page():
-    assert web.route_search_next('/svc/shreddit/r/example/search/', {'q': 'x'}).html
+    request = web.route_search_next('/svc/shreddit/r/example/search/', {'q': 'x'}, 'comments')
+    assert request.html and request.results == 'comments'
     for path in ('/svc/shreddit/hamburger-menu/', '/api/me/', '/svc/shreddit/search/../../api/'):
-        with pytest.raises(SnsError):
-            web.route_search_next(path, {})
+        with pytest.raises(SnsError) as caught:
+            web.route_search_next(path, {}, 'posts')
+        assert caught.value.kind == 'argument'
     with pytest.raises(SnsError):
         web.search_next_request('https://evil.example/svc/shreddit/search/?q=x')
+
+
+def test_a_comments_score_is_read_inside_the_comment_not_by_the_link_text():
+    """The thread link's label may be split by markup; the comment's own votes still end where the post's counter row
+    starts (review of S3b)."""
+    unit = pages.comment('c1', votes=None, post_votes=99).replace('>Go To Thread<', '><span>Go</span> To Thread<')
+    [found], _ = web.search_results(pages.page(unit), 'comments')
+    assert found['score'] is None
+
+
+def test_a_result_ends_where_its_unit_ends():
+    """A number outside the last unit (the page's side column) is not that unit's (review of S3b)."""
+    unit = pages.post('p1').replace('<faceplate-number number="12" pretty></faceplate-number> votes', '')
+    document = pages.page(unit, side='<faceplate-number number="900"></faceplate-number> votes')
+    [found], _ = web.search_results(document, 'posts')
+    assert found['score'] is None
+
+
+def test_what_the_page_does_not_show_is_null_not_a_default():
+    """No nsfw/spoiler in the context, no author, no description: null, never false, [deleted] or '' (review)."""
+    unit = pages.post('p1').replace('&quot;nsfw&quot;: false, &quot;spoiler&quot;: false, ', '')
+    unit = unit.replace('&quot;profile&quot;: {&quot;id&quot;: &quot;t2_a1&quot;, &quot;name&quot;: &quot;author_a&quot;}, ', '')
+    [found], _ = web.search_results(pages.page(unit), 'posts')
+    assert found['nsfw'] is None and found['spoiler'] is None and found['author'] is None, found
+    [person], _ = web.search_results(pages.page(pages.person('u1', 'someone')), 'users')
+    assert person['text'] is None
+    community = pages.community('s1', 'notes').replace('<p data-testid="search-subreddit-desc-text">A place for <b>notes'
+                                                       '</b>.</p>', '')
+    [place], _ = web.search_results(pages.page(community), 'subs')
+    assert place['text'] is None and place['nsfw'] is False
+
+
+def test_markers_count_only_as_real_attributes_of_the_page():
+    """A commented-out "no results" box and a data-view-events attribute are not the page's markers: a page with only
+    those is a changed page (exit 6), not an empty search or a result (review of S3b)."""
+    for document in (pages.page().replace('<main>', '<main><!-- <div data-testid="search-error-message"></div> -->'),
+                     pages.page(pages.post('p1').replace(' view-events="search/view/post"',
+                                                         ' data-view-events="search/view/post"'))):
+        with pytest.raises(SnsError) as caught:
+            web.search_results(document, 'posts')
+        assert caught.value.reason == 'shape_changed'
+
+
+def test_a_next_address_is_sent_as_the_page_named_it_or_refused():
+    """Blank values survive; a key named twice cannot be sent as one dict, so the address is refused (review)."""
+    path, query = web.search_next_request('/svc/shreddit/search/?q=cap&type=posts&t=&cursor=C')
+    assert path == '/svc/shreddit/search/' and query == {'q': 'cap', 'type': 'posts', 't': '', 'cursor': 'C'}
+    with pytest.raises(SnsError):
+        web.search_next_request('/svc/shreddit/search/?q=one&q=two&cursor=C')

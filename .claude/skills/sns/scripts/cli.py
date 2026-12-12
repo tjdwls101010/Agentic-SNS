@@ -833,9 +833,9 @@ def _reddit_surface(platform):
                                                                          '(include_over_18=on)'}),
                           *WINDOW, *LIST],
             'epilog': ['Reddit matches loosely (several words find posts with any of them). Operators inside TEXT: "exact phrase", subreddit:NAME, author:NAME, title:WORD, self:yes (text posts), site:DOMAIN, flair:NAME; url:TEXT matches loosely.',
-                       "Results are Reddit's ranking, not a sample; empty means nothing matched in Reddit's index, not that nobody discussed it. A result holds what the search page shows: a post's excerpt, not its text.",
+                       "Results are Reddit's ranking, not a sample; empty (7) means the search page said it found nothing, not that nobody discussed it. A result holds what the search page shows: a post's excerpt, not its text.",
                        WINDOWS],
-            'requests': "1 per search page (7-10 results, all shown; --limit reads more pages), plus the account check (/api/me.json) when the read can be continued (more:, --out).",
+            'requests': "1 per search page of 7-10 results (--limit reads pages until it has that many), plus 1 account check (/api/me.json).",
             'exits': (0, 2, 3, 4, 5, 6, 7, 8, 9, 10),
         },
         'related': {

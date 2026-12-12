@@ -21,9 +21,9 @@ def connect(connection):
 
 
 RECORDS = {
-    'post': {'object': 'post', 'description': 'A post ([p] label). From search, what Reddit\'s search page shows: '
-             'title, community, author, time, score, comments, nsfw, spoiler and excerpt; every other field is null '
-             '(post <url> reads them).', 'fields': {
+    'post': {'object': 'post', 'description': 'A post ([p] label). From search: kind, id, url, title, subreddit, '
+             'author, created_at, score, num_comments, nsfw, spoiler and excerpt as the search page shows them (each '
+             'null when it shows none); every other field is null (post <url> reads them).', 'fields': {
         'kind, id, url, created_at': 'string — kind post; the Reddit fullname t3_<id> (a comment with the same base id, '
                                      't1_, is a different thing); the post\'s permalink (post <url> opens it in full '
                                      'with its comments); UTC ISO-8601 or null',
@@ -60,9 +60,10 @@ RECORDS = {
         'subreddit': 'string — where the reply was posted', 'post_title': 'string — the post the reply sits under',
         'parent_id': 'string — the fullname it answers', 'text': 'string — the reply as received',
         'unread': 'boolean — still unread in the account\'s inbox; reading it here does not mark it read'}},
-    'comment': {'object': 'comment', 'description': 'A comment ([c] label). From search: id, url, post_id, '
-                'post_title, text, author, subreddit, created_at and score as the search page shows them; the rest '
-                'is null (comments <url> reads it with what surrounds it).', 'fields': {
+    'comment': {'object': 'comment', 'description': 'A comment ([c] label). From search: kind, id, url, post_id, '
+                'post_title, text, author, subreddit, created_at and score as the search page shows them (each null '
+                'when it shows none); every other field is null (comments <url> reads it with what surrounds it).',
+                'fields': {
         'kind, id, url, created_at': 'string — kind comment; the Reddit fullname t1_<id>; the comment\'s permalink '
                                      '(comments <url> opens it in full with what hangs under it); UTC ISO-8601 or '
                                      'null',
@@ -82,9 +83,10 @@ RECORDS = {
                  'media (kind photo, gif or sticker)',
         'context, anchor': 'boolean — only on a comment link\'s page: context rows are the linked comment\'s ancestors, '
                            'anchor is the linked comment',
-        'post_title': 'string — search only: the post it sits under'}},
-    'subreddit': {'object': 'subreddit', 'description': 'A community ([s] label). From search: name, url, text, '
-                  'nsfw and weekly_visitors; the rest is null (about r/NAME reads it).', 'fields': {
+        'post_title': 'string|null — search only: the post it sits under'}},
+    'subreddit': {'object': 'subreddit', 'description': 'A community ([s] label). From search: kind, id, name, url, '
+                  'text, nsfw and weekly_visitors (each null when the page shows none); every other field is null '
+                  '(about r/NAME reads them).', 'fields': {
         'kind, id, url, created_at': 'string — kind subreddit; t5_<id>; the community\'s address; when it was created '
                                      '(UTC ISO-8601 or null)',
         'name, title': 'string', 'text': 'string — the short description',
@@ -96,15 +98,16 @@ RECORDS = {
                   'often old',
         'weekly_visitors': 'number|null — search only: the visitors Reddit\'s search page shows for the past week'}},
     'user': {'object': 'user', 'description': 'A redditor ([u] label). A public history is that account\'s observed '
-                                              'activity; a profile may hide it, or hide some communities from it.',
+                                              'activity; a profile may hide it, or hide some communities from it. '
+                                              'From search: kind, id, name, url, text and karma (each null when the '
+                                              'page shows none); every other field is null (about u/NAME reads them).',
              'fields': {'kind, id, url, created_at': 'string — kind user; t2_<id>; the profile address; when the '
                                                      'account was created (UTC ISO-8601 or null)',
                         'name': 'string',
                         'post_karma, comment_karma': 'number|null — karma earned by posts and by comments',
                         'text': 'string — the profile description',
                         'moderator, admin, verified': 'boolean',
-                        'karma': 'number|null — search only: the total karma the search page shows (the other '
-                                 'numbers and flags are null; about u/NAME reads them)'}},
+                        'karma': 'number|null — search only: the total karma the search page shows'}},
     'moderator': {'object': 'moderator', 'description': 'A moderator of a community (about r/).', 'fields': {
         'kind, id, url': 'string — kind moderator; t2_<id>; the profile address', 'name': 'string',
         'flair': 'string|null — their flair in that community',
