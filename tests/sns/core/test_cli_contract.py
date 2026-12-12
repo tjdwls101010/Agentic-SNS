@@ -165,7 +165,7 @@ def test_a_leaf_says_what_it_reads_first_and_stays_short(word, name, leaf, width
     assert 'saved=' in joined and f'{word} schema result' in joined
     spec = cli.surface(REAL_PLATFORMS[word], REAL_COMMANDS[word])[name]
     where = 'sections' if spec.get('sections') else 'results'
-    assert f'records under {where}' in joined and 'removed' in joined, 'where the saved file keeps the records (R3)'
+    assert f'records under {where}' in joined and 'removes it after a day' in joined, 'the saved file (R3, R10)'
     for flag in ('--json', '--out'):
         assert (flag in joined) == (flag in flags), flag
     assert ('tab opened' in joined) == (word in TAB_PLATFORMS)
@@ -236,9 +236,11 @@ def test_no_observation_date_is_told_to_the_model(capsys):
             assert not re.findall(r'20\d\d-\d\d-\d\d', out), (word, name)
 
 
-def test_doctor_lists_exit_10_only_where_a_named_limit_exists():
-    """A named limit (an X operation, a Reddit bucket) is exit 10; Threads, Facebook and Naver Blog limit the whole
-    account, which is a hold (5), so their doctor never returns 10 (review of S4)."""
+def test_doctor_lists_what_each_platforms_check_can_answer():
+    """doctor's exits per platform (review of S4): Reddit's and Naver Blog's account check can say the account is
+    unreadable (9); only a Reddit bucket is a named limit doctor reports (10) — X records an operation's limit and goes
+    on, Threads, Facebook and Naver Blog hold the whole account (5)."""
     for word, module in REAL_PLATFORMS.items():
         exits = cli.surface(module, REAL_COMMANDS[word])['doctor']['exits']
-        assert (10 in exits) == (word in ('x', 'reddit')), word
+        assert (9 in exits) == (word in ('reddit', 'naver-blog')), word
+        assert (10 in exits) == (word == 'reddit'), word
