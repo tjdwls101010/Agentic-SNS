@@ -330,20 +330,6 @@ def _x_surface(platform):
             raise SnsError('argument', 'search --in communities reads posts only, in X\'s order.', 'Drop --type and --sort.')
 
 
-    def _positive(value):
-        """--limit of the commands whose help says what their limit counts (the shared help speaks of --out)."""
-        if value.isascii() and value.isdigit() and int(value) > 0:
-            return int(value)
-        raise argparse.ArgumentTypeError('expected a positive integer')
-
-
-    def _chars(value):
-        """--chars of the commands without --out (the shared help names --out)."""
-        if value.isascii() and value.isdigit():
-            return int(value)
-        raise argparse.ArgumentTypeError('expected 0 (full text) or a positive integer')
-
-
     def _run(function):
         return lambda invocation: function(PLATFORM, invocation)
 
@@ -430,8 +416,8 @@ def _x_surface(platform):
             'run': _run(platform.thread_post),
             'arguments': [(('target',), {'nargs': '+', 'help': 'x.com post URL or numeric id; several: those posts only, without replies'}),
                           (('--sort',), {'choices': REPLY_SORTS, 'default': 'top', 'help': 'Reply order: top (X\'s ranking) or recent (newest first)'}),
-                          (('--limit',), {'type': _positive, 'help': 'Reply threads to show from the first batch (each reply with what hangs under it)'}),
-                          (('--chars',), {'type': _chars, 'help': 'Characters of each parent and reply to show (default 180; 0 = all); the post itself is always shown in full; --json keeps all'}),
+                          (('--limit',), {'type': positive, 'help': 'Reply threads to show from the first batch (each reply with what hangs under it)'}),
+                          (('--chars',), {'type': chars, 'help': 'Characters of each parent and reply to show (default 180; 0 = all); the post itself is always shown in full; --json keeps all'}),
                           'json'],
             'epilog': ['The post is shown in full (a long post\'s whole text, an article\'s whole body), after the posts it answers (parent), then its first batch of replies, each thread as X shows it: depth is a reply\'s place in the thread, and "reply to a post not shown" marks where X skipped posts. A reply with more under it ends with replies <handle>, which reads that branch from the reply\'s own page; more: reads the next batch of direct replies; a coverage line names the handle for the replies X hid as probable spam or low quality.',
                        "top is X's ranking, which by X's own description puts paid subscribers' replies higher; recent is newest first and does not include the replies X hid. A community note under a post is context other users added and rated helpful, not the author's words. An edited post lists its versions; post <id> opens any of them.",
@@ -445,7 +431,7 @@ def _x_surface(platform):
             'help': 'Read the next batch of a post\'s replies, the replies X hid, or the replies under one reply, by handle.',
             'run': _run(platform.thread_replies),
             'arguments': [(('target',), {'help': 'The number after "replies" or in a more: line'}),
-                          (('--limit',), {'type': _positive, 'help': 'Replies to show; omitted: one batch, or every batch with --out. With --out it counts replies saved'}),
+                          (('--limit',), {'type': positive, 'help': 'Replies to show; omitted: one batch, or every batch with --out. With --out it counts replies saved'}),
                           'chars', 'out', 'json'],
             'epilog': ["A handle names a batch: the next batch of a post's direct replies, the replies X hid, or every reply one reply's own page lists (batch by batch). Running it again reads the same batch again, live; it is not a replay. more: prints the handle of the batch after."],
             'requests': '1 per batch of about 30-40 replies.',
@@ -492,8 +478,8 @@ def _x_surface(platform):
             'help': 'Read the trends and events on one of X\'s Explore tabs.',
             'run': _run(platform.explore_trends),
             'arguments': [(('--tab',), {'choices': TREND_TABS, 'default': 'trending', 'help': 'trending (default), foryou, news, sports or entertainment'}),
-                          (('--limit',), {'type': _positive, 'help': 'Trends and events to show; omitted: one page'}),
-                          (('--chars',), {'type': _chars, 'help': 'Characters of each text to show (default 180; 0 = all received); --json keeps all'}),
+                          (('--limit',), {'type': positive, 'help': 'Trends and events to show; omitted: one page'}),
+                          (('--chars',), {'type': chars, 'help': 'Characters of each text to show (default 180; 0 = all received); --json keeps all'}),
                           'after', 'json'],
             'epilog': ["A trend is what X shows this account as popular now, in X's order and for X's region and language settings, not a measure of opinion or a full list; its count line is X's rounded figure. Each trend ends with search: <query>, the words search takes to read it; an event ends with its title as that query. Promoted trends (ads) are included, marked [ad], and count toward --limit; posts or accounts mixed into Explore are left out and counted."],
             'requests': '1 for foryou (its first page comes with the Explore answer, and only that page is read); 2 for the other tabs (the Explore answer names their timeline), then 1 per further page.',
@@ -503,7 +489,7 @@ def _x_surface(platform):
             'help': 'Save the pictures of one post (a video by its poster) so they can be looked at.',
             'run': _run(platform.images_images),
             'arguments': [(('target',), {'help': 'x.com post URL or numeric id'}),
-                          (('numbers',), {'nargs': '*', 'type': _positive, 'metavar': 'N',
+                          (('numbers',), {'nargs': '*', 'type': positive, 'metavar': 'N',
                                           'help': 'The pictures to save, by the numbers the post shows ([image N])'}),
                           (('--all',), {'action': 'store_true', 'help': 'Save every picture of the post'}), 'json'],
             'epilog': ['The post is read again (its picture links do not last), so N is the Nth picture as X sends the post now; each saved line names its kind, size, alt text and media_id to match what the post showed. A video is saved as its poster image. A picture that could not be saved is named in coverage (exit 8); a number the post does not have is refused before any picture is fetched (exit 2). A stop between pictures (the time limit, a hold) keeps the saved ones and ends with more: naming the numbers left.'],
@@ -554,20 +540,6 @@ def _threads_surface(platform):
         if options['type'] == 'accounts' and options.get('sort') == 'recent':
             raise SnsError('argument', '--sort applies to posts and tags; account search is one batch in Threads\' order.',
                            'Drop --sort.')
-
-
-    def _positive(value):
-        """--limit of the commands whose help says what their limit counts (the shared help speaks of --out)."""
-        if value.isascii() and value.isdigit() and int(value) > 0:
-            return int(value)
-        raise argparse.ArgumentTypeError('expected a positive integer')
-
-
-    def _chars(value):
-        """--chars of the commands without --out (the shared help names --out)."""
-        if value.isascii() and value.isdigit():
-            return int(value)
-        raise argparse.ArgumentTypeError('expected 0 (full text) or a positive integer')
 
 
     def check_me(options):
@@ -645,22 +617,6 @@ def _threads_surface(platform):
             'requests': '1.',
             'exits': (0, 2, 3, 4, 5, 6, 7, 8),
         },
-        'activity': {
-            'help': 'Read your activity (notifications) list without marking it seen.',
-            'run': _run(platform.listing_notifications),
-            'arguments': [(('--tab',), {'choices': ACTIVITY_FILTERS, 'default': 'all',
-                                           'help': 'App activity filter (default: all); requests means follow requests'}),
-                          (('--limit',), {'type': _activity_limit, 'default': 20, 'metavar': 'N',
-                                         'help': 'Rows to request in this page (default 20; 1 to 50)'}),
-                          'json', (('--chars',), {'type': _chars, 'metavar': 'N',
-                                                'help': 'Characters of each notification to show (default 180; 0 = all)'})],
-            'epilog': ['Reads one page in Threads\' order. If Threads says older activity exists, stopped=not_built '
-                       'and the coverage line say only this page was read; no next page is requested.',
-                       'Reading the list sends no seen change (the app marks notifications seen only when its activity '
-                       'screen opens, which this skill never does); seen is as Threads reports it when read.',
-                       'requests: 1.'],
-            'exits': (0, 2, 3, 4, 5, 6, 7, 8),
-        },
         'search': {
             'help': 'Search posts, tags or accounts.',
             'run': _run(platform.search_search),
@@ -684,8 +640,8 @@ def _threads_surface(platform):
             'run': _run(platform.thread_post),
             'arguments': [(('target',), {'help': 'Threads post URL (/@name/post/<code> or /t/<code>) or its shortcode'}),
                           (('--sort',), {'choices': REPLY_SORTS, 'default': 'top', 'help': 'Reply order: top (Threads ranks them) or recent (newest first)'}),
-                          (('--limit',), {'type': _positive, 'help': 'Direct replies to show from the first batch (each with what hangs under it)'}),
-                          (('--chars',), {'type': _chars, 'help': 'Characters of each parent and reply to show (default 180; 0 = all); the post itself is always shown in full'}),
+                          (('--limit',), {'type': positive, 'help': 'Direct replies to show from the first batch (each with what hangs under it)'}),
+                          (('--chars',), {'type': chars, 'help': 'Characters of each parent and reply to show (default 180; 0 = all); the post itself is always shown in full'}),
                           'json'],
             'epilog': ['The post is shown in full, after the posts it answers (parent). Its first batch of direct replies follows, each with what hangs under it: replies to it (reply-to=) and the replier continuing (continuation of). A reply with more under it ends with replies <handle>, which opens that branch; more: reads the next batch of direct replies. A replies line says how many direct replies Threads reports, how many arrived and an estimate of those never received.',
                        "Every record's url opens that one post with post <url> (a reply is a post too)."],
@@ -697,7 +653,7 @@ def _threads_surface(platform):
             'help': 'Read the next batch of a post\'s replies, or the replies under one reply, by the handle post printed.',
             'run': _run(platform.thread_replies),
             'arguments': [(('target',), {'help': 'The number after "replies" (a branch) or in a more: line (the next batch)'}),
-                          (('--limit',), {'type': _positive, 'help': 'Replies to show; omitted: one batch, or every batch with --out. With --out it counts replies saved'}),
+                          (('--limit',), {'type': positive, 'help': 'Replies to show; omitted: one batch, or every batch with --out. With --out it counts replies saved'}),
                           'chars', 'out', 'json'],
             'epilog': ["A handle names a batch: the next batch of a post's direct replies, or the replies under one reply (every reply that reply's own page lists, batch by batch, each with what hangs under it). Running it again reads the same batch again, live; it is not a replay. more: prints the handle of the batch after."],
             'requests': '1 per batch of about 10 replies.',
@@ -725,7 +681,7 @@ def _threads_surface(platform):
             'help': 'Save the pictures of one post (a video by its poster) so they can be looked at.',
             'run': _run(platform.images_images),
             'arguments': [(('target',), {'help': 'threads.com (or threads.net) post URL'}),
-                          (('numbers',), {'nargs': '*', 'type': _positive, 'metavar': 'N',
+                          (('numbers',), {'nargs': '*', 'type': positive, 'metavar': 'N',
                                           'help': 'The pictures to save, by the numbers the post shows ([image N])'}),
                           (('--all',), {'action': 'store_true', 'help': 'Save every picture of the post'}), 'json'],
             'epilog': ['The post is read again (its picture links are signed and do not last), so N is the Nth picture as Threads sends the post now; each saved line names its kind, size and media_id to match what the post showed. A video is saved as its poster image. A picture that could not be saved is named in coverage (exit 8); a number the post does not have is refused before any picture is fetched (exit 2). A stop between pictures (the time limit, a hold) keeps the saved ones and ends with more: naming the numbers left.'],
@@ -735,8 +691,6 @@ def _threads_surface(platform):
         },
     }
 
-
-    del COMMANDS['activity']
     return COMMANDS, CHOICES
 
 
@@ -754,12 +708,6 @@ def _reddit_surface(platform):
     WINDOWS = ('--since/--until need sort new (their default; another --sort is exit 2) and stop at the first post more '
                'than ten minutes older than --since (Reddit\'s new order can be a minute off); a listing ending first is '
                'partial (8).')
-
-
-    def positive(value):
-        if value.isascii() and value.isdigit() and int(value) > 0:
-            return int(value)
-        raise argparse.ArgumentTypeError('expected a positive integer')
 
 
     def count(value):
@@ -995,20 +943,6 @@ def _facebook_surface(platform):
                                        'or posts.', 'Drop the option, or search --type posts.')
 
 
-    def _positive(value):
-        """--limit of the commands whose help says what their limit counts (the shared help speaks of --out)."""
-        if value.isascii() and value.isdigit() and int(value) > 0:
-            return int(value)
-        raise argparse.ArgumentTypeError('expected a positive integer')
-
-
-    def _chars(value):
-        """--chars of the commands without --out (the shared help names --out)."""
-        if value.isascii() and value.isdigit():
-            return int(value)
-        raise argparse.ArgumentTypeError('expected 0 (full text) or a positive integer')
-
-
     def _run(function):
         return lambda invocation: function(PLATFORM, invocation)
 
@@ -1069,8 +1003,8 @@ def _facebook_surface(platform):
             'run': _run(platform.thread_post),
             'arguments': [(('target',), {'help': 'Facebook post permalink (posts/, permalink.php, story.php, photo, videos/, groups/…/posts/)'}),
                           (('--sort',), {'choices': COMMENT_SORTS, 'default': 'all', 'help': 'Comment order: all (ranked, nothing filtered out), relevant (Facebook\'s "most relevant", which can leave comments out), newest'}),
-                          (('--limit',), {'type': _positive, 'help': 'Parent comments to show from the first batch'}),
-                          (('--chars',), {'type': _chars, 'help': 'Characters of each comment to show (default 180; 0 = all); the post text is always shown in full; --json keeps all'}),
+                          (('--limit',), {'type': positive, 'help': 'Parent comments to show from the first batch'}),
+                          (('--chars',), {'type': chars, 'help': 'Characters of each comment to show (default 180; 0 = all); the post text is always shown in full; --json keeps all'}),
                           'json'],
             'epilog': ['The post text is shown in full. Each comment with replies ends with replies <handle>; more: continues the parent comments as a comments command. Share links (/share/, /reel/, /watch/, fb.watch) are not read: open the post in the browser and copy its own permalink.'],
             'requests': '3 (the page, to find the story; the post; the first comments).',
@@ -1082,7 +1016,7 @@ def _facebook_surface(platform):
             'run': _run(platform.thread_comments),
             'arguments': [(('target',), {'help': 'Facebook post permalink'}),
                           (('--sort',), {'choices': COMMENT_SORTS, 'default': 'all', 'help': 'all (ranked, nothing filtered out), relevant (can leave comments out), newest'}),
-                          (('--limit',), {'type': _positive, 'help': 'Parent comments to show; omitted: one page (about 10), or every page with --out. With --out it counts parents saved'}),
+                          (('--limit',), {'type': positive, 'help': 'Parent comments to show; omitted: one page (about 10), or every page with --out. With --out it counts parents saved'}),
                           *[option for option in LIST if option != 'limit']],
             'epilog': ['Replies are not expanded here: each comment with replies ends with replies <handle>, which reads that branch. One page is about 10 comments.'],
             'requests': '2 to find the post (none when continuing with --after), then 1 per page of about 10 comments.',
@@ -1092,7 +1026,7 @@ def _facebook_surface(platform):
             'help': 'Read one batch of replies under a comment, by the handle post or comments printed.',
             'run': _run(platform.thread_replies),
             'arguments': [(('target',), {'help': 'The number after "replies" on a comment or reply'}),
-                          (('--limit',), {'type': _positive, 'help': 'Replies to show; omitted: one batch (about 10), or every batch with --out. With --out it counts replies saved'}),
+                          (('--limit',), {'type': positive, 'help': 'Replies to show; omitted: one batch (about 10), or every batch with --out. With --out it counts replies saved'}),
                           'chars', 'out', 'json'],
             'epilog': ["A handle names a batch: the first batch of a comment's replies, or the batch after one already shown (more: prints that one). It is not used up: running it again reads the same batch again, live.",
                        "Each reply that has replies of its own ends with replies <handle>, which reads that deeper branch. Facebook's reply count includes those deeper replies.",
@@ -1134,7 +1068,7 @@ def _facebook_surface(platform):
             'help': 'Save the pictures of one post (a video by its poster) so they can be looked at.',
             'run': _run(platform.images_images),
             'arguments': [(('target',), {'help': 'Post permalink URL'}),
-                          (('numbers',), {'nargs': '*', 'type': _positive, 'metavar': 'N',
+                          (('numbers',), {'nargs': '*', 'type': positive, 'metavar': 'N',
                                           'help': 'The pictures to save, by the numbers the post shows ([image N])'}),
                           (('--all',), {'action': 'store_true', 'help': 'Save every picture of the post'}), 'json'],
             'epilog': ['The post is read again (its picture links are signed and do not last), so N is the Nth picture as Facebook sends the post now; each saved line names its kind, size and media_id to match what the post showed. A video is saved as its poster image. A picture that could not be saved is named in coverage (exit 8); a number the post does not have is refused before any picture is fetched (exit 2). A stop between pictures (the time limit, a hold) keeps the saved ones and ends with more: naming the numbers left.'],
@@ -1169,12 +1103,6 @@ def _naver_blog_surface(platform):
                'for --out and --after; a one-screen more: carries the account seen in the last 12 hours, a hint that '
                'continuing checks.')
     PAGE = 'more: shows the rest of a page (no request) before reading the next.'
-
-
-    def positive(value):
-        if value.isascii() and value.isdigit() and int(value) > 0:
-            return int(value)
-        raise argparse.ArgumentTypeError('expected a positive integer')
 
 
     def _command(function):
