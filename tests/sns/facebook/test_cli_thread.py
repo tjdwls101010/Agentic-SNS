@@ -167,6 +167,34 @@ def test_post_and_comments_show_reaction_kinds(browser):
     assert second['reactions'] is None
 
 
+def test_counts_sent_only_in_the_reaction_bar_are_read_there(browser):
+    """E9 (2026-12-12): Facebook now sends a post's reaction total, kinds and shares only under its reaction bar
+    (comet_sections.feedback.story.feedback_context → comet_ufi_summary_and_actions_renderer), not in the story's own
+    feedback; they are read there, and the bar is still no record of its own."""
+    root = json.loads(post_body())['data']['node_v2']
+    for key in ('reaction_count', 'top_reactions', 'share_count'):
+        root['feedback'].pop(key, None)
+    sections = root.setdefault('comet_sections', {})
+    sections['feedback'] = {'story': {'id': 'S1', 'feedback': {'id': root['feedback']['id']}, 'feedback_context': {
+        'feedback_target_with_context': {'comet_ufi_summary_and_actions_renderer': {
+        'feedback': {'id': 'ZmVlZGJhY2s6Mg==', 'top_reactions': {'edges': [
+            {'node': {'id': '1635855486666999', 'localized_name': '좋아요'}, 'reaction_count': 6},
+            {'node': {'id': '115940658764963', 'localized_name': '웃겨요'}, 'reaction_count': 2}]},
+            'adaptive_ufi_action_renderers': [{'feedback': {'reaction_count': {'count': 8}}},
+                                              {'feedback': {'comment_rendering_instance': {'comments': {'total_count': 2}}}},
+                                              {'feedback': {'share_count': {'count': 4}}}]}}}}}}
+    known_tab(browser)
+    browser.respond('facebook.page', page_result(URL, '<script>{"storyID":"UzpfSTE6Mg=="}</script>'))
+    browser.respond('facebook.query', query_result(json.dumps({'data': {'node_v2': root}})), name='CometSinglePostDialogContentQuery')
+    browser.respond('facebook.query', query_result(comments_body([comment('C1', replies=0)], False)), name='CommentListComponentsRootQuery')
+    code, out, _ = run(browser, 'post', URL, '--json')
+    assert code == 0, out
+    post, *comments = json.loads(out)['results']
+    assert post['reaction_count'] == 8 and post['share_count'] == 4
+    assert post['reactions'] == {'like': 6, 'haha': 2}
+    assert [c['kind'] for c in comments] == ['comment']
+
+
 def test_post_schema_describes_reaction_kinds(browser):
     code, out, _ = run(browser, 'schema', 'post')
     assert code == 0 and 'reactions' in out and 'localized_name' in out

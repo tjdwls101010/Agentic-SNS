@@ -144,11 +144,44 @@ def _edited(story):
     return None
 
 
+def _get(value, *keys):
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def _feedbacks(story):
+    """Where a post's counts are sent: its own feedback, then its reaction bar's — the story's feedback section
+    (comet_sections.feedback.story, or that story's story_ufi_container.story) → feedback_context →
+    comet_ufi_summary_and_actions_renderer, and each action button under it — where Facebook sends them now."""
+    own = story.get('feedback')
+    found = [own] if isinstance(own, dict) else []
+    section = _get(story, 'comet_sections', 'feedback', 'story')
+    for holder in (story, section, _get(section, 'story_ufi_container', 'story')):
+        summary = _get(holder, 'feedback_context', 'feedback_target_with_context',
+                       'comet_ufi_summary_and_actions_renderer', 'feedback')
+        if isinstance(summary, dict):
+            found.append(summary)
+            found += [button['feedback'] for button in summary.get('adaptive_ufi_action_renderers') or []
+                      if isinstance(button, dict) and isinstance(button.get('feedback'), dict)]
+    return found
+
+
 def _count(story, key):
-    feedback = story.get('feedback')
-    value = feedback.get(key) if isinstance(feedback, dict) else None
-    value = value.get('count') if isinstance(value, dict) else value
-    return value if type(value) is int and value >= 0 else None
+    for feedback in _feedbacks(story):
+        value = feedback.get(key)
+        value = value.get('count') if isinstance(value, dict) else value
+        if type(value) is int and value >= 0:
+            return value
+    return None
+
+
+def _reactions(story):
+    for feedback in _feedbacks(story):
+        found = read_reactions(feedback)
+        if found is not None:
+            return found
+    return None
 
 
 def _comment_count(story):
@@ -208,7 +241,7 @@ def build(story, *, source, captured_at):
         'media': media,
         'links': links,
         'reaction_count': _count(story, 'reaction_count'),
-        'reactions': read_reactions(story.get('feedback')),
+        'reactions': _reactions(story),
         'comment_count': _comment_count(story),
         'share_count': _count(story, 'share_count'),
         'shared_post': shared,
