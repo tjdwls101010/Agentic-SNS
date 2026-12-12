@@ -434,13 +434,15 @@ def test_schema_still_describes_where_the_old_state_cannot_be_taken_in_and_reads
     world.state_home.mkdir(parents=True)
     world.state_home.chmod(0o500)  # nothing can be made under it
     try:
-        done = subprocess.run([sys.executable, str(skill / 'scripts/cli.py'), 'x', 'schema', 'result'],
-                              capture_output=True, text=True, env=world.env(), timeout=120)
-        assert done.returncode == 0, done.stdout
-        result = json.loads(done.stdout)
-        assert result['ok'] and result['command'] == 'schema' and result['results'], result
-        assert len(done.stderr.strip().splitlines()) == 1 and 'old data/' in done.stderr, done.stderr
-        for platform, args in (('x', ('profile', '@author_a')), ('reddit', ('sub', 'r/python'))):
+        for platform in ('x', 'reddit'):  # another platform's old state (the handle numbering), then its own
+            done = subprocess.run([sys.executable, str(skill / 'scripts/cli.py'), platform, 'schema', 'result'],
+                                  capture_output=True, text=True, env=world.env(), timeout=120)
+            assert done.returncode == 0, done.stdout
+            result = json.loads(done.stdout)
+            assert result['ok'] and result['command'] == 'schema' and result['results'], result
+            assert len(done.stderr.strip().splitlines()) == 1 and 'old data/' in done.stderr, done.stderr
+        for platform, args in (('x', ('profile', '@author_a')), ('reddit', ('sub', 'r/python')),
+                               ('reddit', ('doctor',))):
             code, result = world.run(skill, *args, platform=platform)
             assert code in (5, 6) and not result['ok'], result
         assert world.requests() == []

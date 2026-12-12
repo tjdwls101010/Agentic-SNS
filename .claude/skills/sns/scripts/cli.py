@@ -1489,8 +1489,8 @@ def main(argv=None, platforms=None, commands=None):
             if options['command'] != 'schema':
                 raise
             # schema sends nothing and reads no state, so it still describes (B8); every read stops here until fixed
-            print(f'The old data/ was not taken in: {error.message} {error.fix} Reads stop until it is.',
-                  file=sys.stderr)
+            note = f'The old data/ was not taken in: {error.message} {error.fix} Reads stop until it is.'
+            print(' '.join(note.splitlines()), file=sys.stderr)  # one line, whatever a path in it holds
         if options['command'] == 'idle':
             outcome = idle(module.PLATFORM, Invocation(options, deadline, {w: m.PLATFORM for w, m in platforms.items()},
                                                        cli_path()), options['account'], options['token'], options['after'])
