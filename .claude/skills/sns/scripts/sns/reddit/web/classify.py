@@ -4,7 +4,8 @@ Order matters: a rate limit (429) is decided before the body is looked at, then 
 mentioning js_challenge), then the network-security 403 (a path Reddit refuses from this network, every time), then
 server errors and non-JSON bodies, then 404 and 403 reasons, then the logged-out
 answers, then whether the body has the shape the request expected. Only a listing or a comment expansion can be
-explicitly empty. A 429 and a challenge are raised as the failure they mean (reason rate_limit / challenge); the client
+explicitly empty. A search page (expect search_page) is handed on as its HTML once those failures are ruled out. A 429
+and a challenge are raised as the failure they mean (reason rate_limit / challenge); the client
 turns them into the stop it records (a hold, a person block) before leaving the request's slot.
 """
 import json
@@ -45,6 +46,20 @@ def _listing(body, replies_only=False):
     return True
 
 
+def _page(status, raw, html):
+    """A search page's HTML once nothing else it could mean is left (logged out shows on the account check before)."""
+    if status >= 500 or not raw:
+        raise SnsError('failed', f'Reddit returned an unavailable response (HTTP {status}).', _RETRY)
+    if status == 404:
+        raise SnsError('unavailable', 'This Reddit target does not exist (or this account cannot see it).',
+                       'Tell the user; check the name or link. Retrying does not change it.', reason='not_found')
+    if not 200 <= status < 300:
+        raise SnsError('failed', f'Unexpected Reddit HTTP status {status}.', _RETRY)
+    if not html:
+        raise SnsError('failed', *_SHAPE, reason='shape_changed')
+    return raw
+
+
 def classify(envelope, expect, *, personal=False, wiki=False):
     """The parsed body of a 2xx answer of the expected shape; otherwise raise the failure it means (see the module)."""
     status, raw, url = envelope['status'], envelope['body'], envelope['url']
@@ -62,6 +77,8 @@ def classify(envelope, expect, *, personal=False, wiki=False):
                                  'network security").',
                        'Sending the same command again gets the same answer; other Reddit reads may still answer '
                        '(sub --sort top, post, profile).', reason='network_path')
+    if expect == 'search_page':
+        return _page(status, raw, html)
     if status >= 500 or not raw or html:
         raise SnsError('failed', f'Reddit returned an unavailable or non-JSON response (HTTP {status}).', _RETRY)
     try:

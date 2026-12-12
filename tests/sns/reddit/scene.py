@@ -2,7 +2,8 @@
 of it. Every request the reddit platform makes is the `reddit.fetch` snippet, answered with an envelope
 {status, url, body, location, ratelimit}; the scene fills the parts a test does not care about (a status of 200, the
 URL that was asked, a body serialized from JSON) and, unless a test states its own headers, adds Reddit's per-bucket
-counter ('__ratelimit') the way Reddit answers: 100 in the general bucket, 600 in the wiki bucket, none for a share link.
+counter ('__ratelimit') the way Reddit answers: 100 in the general bucket, 600 in the wiki bucket and on the search page,
+none for a share link.
 """
 import json
 import time
@@ -14,7 +15,7 @@ from tests.sns.support.stub_platform import STUBS, STUB_COMMANDS
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 VIEWER = 'example_viewer'
-LIMITS = {'general': 100, 'wiki': 600}
+LIMITS = {'general': 100, 'wiki': 600, 'search_page': 600}
 BASE = 'https://www.reddit.com'
 
 
@@ -40,7 +41,8 @@ class Scene:
         body = response.get('body', '')
         response['body'] = body if isinstance(body, str) else json.dumps(body)
         if 'ratelimit' not in response and '__ratelimit' not in response and not match.get('url'):
-            bucket = 'wiki' if '/wiki/' in match.get('path', '') else 'general'
+            path = match.get('path', '')
+            bucket = 'wiki' if '/wiki/' in path else 'search_page' if path.endswith('/search/') else 'general'
             response['__ratelimit'] = {'bucket': bucket, 'limit': LIMITS[bucket], 'reset': 300}
         elif 'ratelimit' not in response and '__ratelimit' not in response:
             response['ratelimit'] = {'used': None, 'remaining': None, 'reset': None}

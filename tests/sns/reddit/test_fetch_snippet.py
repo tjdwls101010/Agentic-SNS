@@ -39,3 +39,16 @@ def test_the_fetch_snippet_sends_what_the_fixture_says(case, tmp_path):
     [sent] = result['sent']
     for key, value in case['sends'].items():
         assert sent[key] == value, (key, sent)
+
+
+@pytest.mark.skipif(shutil.which('node') is None, reason='node is not installed')
+def test_a_page_request_asks_for_html_without_raw_json(tmp_path):
+    """B6: Reddit's own search page is an HTML document: asked for as one (accept text/html), with the query as given
+    and no raw_json, still a GET with the browser's cookies that does not follow redirects by itself."""
+    script = tmp_path / 'run.js'
+    script.write_text(RUNNER % (SNIPPET.read_text(), json.dumps({'path': '/search/', 'html': True,
+                                                                 'query': {'q': 'a b', 'cursor': None}})))
+    done = subprocess.run(['node', str(script)], capture_output=True, text=True, timeout=30)
+    [sent] = json.loads(done.stdout.strip().splitlines()[-1])['sent']
+    assert sent == {'url': 'https://www.reddit.com/search/?q=a%20b', 'method': 'GET', 'credentials': 'include',
+                    'redirect': 'manual', 'accept': 'text/html'}
