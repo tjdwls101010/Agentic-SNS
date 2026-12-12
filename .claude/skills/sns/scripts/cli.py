@@ -61,7 +61,10 @@ MEANINGS = """these words mean the same wherever a platform has them (cli.py <pl
   doctor    Aside, login, blocks and limits     schema   what results and fields mean (no request)"""
 CONVENTIONS = """--sort, --tab and --type take each platform's own words. Another platform's or kind's URL is refused
 with the command that reads it. A read's first lines give what was read, why it stopped, the next command
-and a file with the whole result in {folder}; Read opens files there unasked: put --out files there."""
+and the whole result's file in the state folder {folder}; --out goes in its out/ (never removed)
+or outside it. Read is pre-approved only under {approved}."""
+# The folder SKILL.md's allowed-tools pre-approves Read under (Read(<this>/**)); a test keeps the two equal.
+PREAPPROVED = '~/.local/state/agentic-sns'
 
 def state_folder():
     """The state folder as this install resolves it, for the map: SKILL.md allowed-tools pre-approves Read there only."""
@@ -220,7 +223,7 @@ def common(word, flags, spec, tab):
         lines.append('; '.join(more) + '.')
     if '--out' in flags:
         lines.append('--out FILE: ' + ('whole pages (a little over --limit)' if '--limit' in flags else 'the records')
-                     + ', one line to stdout; keep the file out of the repository.')
+                     + ', one line to stdout; Read it unasked in the state\'s out/.')
     lines += ['failure: one JSON envelope (error, message, fix) if nothing was read; else the records read (exit 8).',
               f'{word} schema result: fields, stop reasons, exit codes; {word} schema: record kinds.']
     return '\n'.join(lines)
@@ -1409,7 +1412,7 @@ def parser(platforms, hidden=False, commands=None):
                   formatter_class=argparse.RawTextHelpFormatter, add_help=False,
                   epilog=MEANINGS + '\n\nplatforms and their commands (after | each platform\'s own places):\n'
                          + '\n'.join(lines) + '\n  (every platform also has doctor and schema)\n\n'
-                         + CONVENTIONS.format(folder=state_folder())
+                         + CONVENTIONS.format(folder=state_folder(), approved=PREAPPROVED)
                          + '\n\nexit codes:\n' + exit_map())
     root.add_argument('-h', '--help', action='help', help=argparse.SUPPRESS)  # as on every leaf: the row says nothing
     root.add_argument('--verbose', action='store_true', help='Write scrubbed request metadata to stderr')

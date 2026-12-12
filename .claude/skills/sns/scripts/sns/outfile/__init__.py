@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sns.errors import SnsError
-from sns.paths import outside_data
+from sns.paths import out_dir, outside_data
 
 FORMAT = 1
 COMPLETE = ('exhausted', 'window_reached', 'not_paginable', 'server_capped', 'not_built')
@@ -37,9 +37,17 @@ def resolve(path):
 
 
 def check_path(path):
-    """Refuse, before any request, a path inside the skill's state directory or one that cannot be written."""
+    """Refuse, before any request, a path inside the skill's state directory (but its out/) or one that cannot be
+    written; <state>/out/ itself is made (private) when the file is to go directly in it, never a folder below."""
     outside_data(path)
     target = resolve(path)
+    if not target.parent.is_dir() and target.parent == Path(os.path.realpath(out_dir())):
+        try:
+            out_dir().parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            out_dir().mkdir(exist_ok=True, mode=0o700)
+        except OSError:
+            raise SnsError('argument', f'The --out directory {target.parent} cannot be created.',
+                           'Pass a path in a directory you can write.') from None
     if not target.parent.is_dir():
         raise SnsError('argument', f'The --out directory {target.parent} does not exist.',
                        'Create it first, or pass a path in an existing directory; the skill does not create it.')

@@ -251,6 +251,59 @@ def test_a_file_inside_the_skills_data_and_out_with_after_are_refused_before_any
     assert queries(browser) == [] and not (tmp_path / 'a.ndjson').exists()
 
 
+def test_a_file_in_the_state_folders_out_is_written_and_its_folder_made_private(browser, data_dir):
+    """B5: <state>/out/ is where a collection meant to be read without asking goes (the skill pre-approves Read only
+    under the state folder); the folder itself is made on first use, private like the rest of the state."""
+    path = data_dir / 'out' / 'a.ndjson'
+    known_tab(browser).respond('x.query', card()).respond('x.query', timeline(tweet('11'), tweet('12')))
+    code, out, _ = saved(browser, path)
+    assert code == 0 and '2 saved to' in out, out
+    assert [r['id'] for r in records(path)] == ['11', '12']
+    assert oct(os.stat(data_dir / 'out').st_mode & 0o777) == '0o700'
+
+
+def test_the_rest_of_the_state_folder_stays_refused_even_through_out(browser, data_dir, tmp_path):
+    """B5: only a file below out/ is allowed — out itself, the results and protection folders, a link in out/ that
+    points back into the state, and a path that climbs out of out/ are refused before any request, the file the
+    path would reach left byte-identical."""
+    (data_dir / 'out').mkdir(parents=True)
+    (data_dir / 'results').mkdir()
+    kept = data_dir / 'results' / '1.json'
+    kept.write_text('{"kept": true}')
+    protected = data_dir / 'x' / 'u0' / 'protection'
+    protected.mkdir(parents=True)
+    (data_dir / 'out' / 'back.ndjson').symlink_to(kept)
+    (data_dir / 'out' / 'up').symlink_to(protected, target_is_directory=True)
+    known_tab(browser)
+    for path in (data_dir / 'out', kept, protected / 'p.ndjson', data_dir / 'out' / 'back.ndjson',
+                 data_dir / 'out' / 'up' / 'p.ndjson', data_dir / 'out' / '..' / 'results' / '2.json'):
+        code, out, _ = saved(browser, path)
+        assert code == 2 and 'state directory' in json.loads(out)['message'], (path, out)
+    assert queries(browser) == [] and kept.read_text() == '{"kept": true}'
+    assert sorted(p.name for p in protected.iterdir()) == [] and not (data_dir / 'results' / '2.json').exists()
+
+
+def test_a_folder_below_out_is_not_made_for_the_user(browser, data_dir):
+    """Only out/ itself is made; a deeper folder that does not exist is refused like any missing --out folder."""
+    known_tab(browser)
+    code, out, _ = saved(browser, data_dir / 'out' / 'deeper' / 'a.ndjson')
+    assert code == 2 and 'does not exist' in json.loads(out)['message'], out
+    assert queries(browser) == [] and not (data_dir / 'out' / 'deeper').exists()
+
+
+def test_a_day_old_collection_in_out_outlives_the_cleanup_that_removes_day_old_results(browser, data_dir):
+    """B5: the skill never removes an --out file: the first read after a day removes day-old result files, and leaves
+    a day-old collection in out/ as it was."""
+    for folder, name in (('out', 'old.ndjson'), ('results', 'old.json')):  # a name the result counter never reuses
+        (data_dir / folder).mkdir(parents=True, exist_ok=True)
+        (data_dir / folder / name).write_text('{}')
+        os.utime(data_dir / folder / name, (time.time() - 3 * 86400,) * 2)
+    known_tab(browser).respond('x.query', card()).respond('x.query', timeline(tweet('11')))
+    code, out, _ = run(browser, 'profile', '@author_a')
+    assert code == 0, out
+    assert (data_dir / 'out' / 'old.ndjson').read_text() == '{}' and not (data_dir / 'results' / 'old.json').exists()
+
+
 def test_a_page_that_cannot_be_written_stops_the_read_as_partial_and_keeps_the_last_complete_page(
         browser, tmp_path, monkeypatch, capsys):
     """commit-failure-is-8: the write of the second page fails once (the disk was full for a moment); the exit is 8

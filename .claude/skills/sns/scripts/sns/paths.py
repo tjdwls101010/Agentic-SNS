@@ -62,13 +62,24 @@ def shared(kind):
     return _make(data_dir() / kind)
 
 
+def out_dir():
+    """<state>/out/: where the user's --out collections may go so Read opens them unasked; the skill never removes them."""
+    return data_dir() / 'out'
+
+
 def outside_data(path):
-    """Refuse a user file (an --out path) that would sit inside the skill's state directory, or inside an old data/."""
-    target = Path(path).expanduser().absolute()
-    places = {target, target.resolve() if target.exists() else target.parent.resolve() / target.name}
+    """Refuse a user file (an --out path) that would sit inside the skill's state directory, or inside an old data/;
+    a file strictly below <state>/out/ is the one exception, when the path both as written and with every link
+    followed stays there (out itself, a link out of it into the state, or a climb with .. is refused)."""
+    written = Path(os.path.normpath(Path(path).expanduser().absolute()))
+    followed = Path(os.path.realpath(written))
     for data in filter(None, (data_dir(), SKILL_DIR / 'data')):
         data = data.absolute()
-        for place in places:
-            if place == data or data in place.parents or data.resolve() in place.parents:
+        homes = {data, Path(os.path.realpath(data))}
+        outs = {home / 'out' for home in homes} if data == data_dir().absolute() else set()
+        for place in (written, followed):
+            if any(place == home or home in place.parents for home in homes) and \
+                    not any(out in place.parents for out in outs):
                 raise SnsError('argument', f'The --out file would sit inside the skill\'s state directory ({data}).',
-                               'Pass --out a path outside it (and outside the skill folder).')
+                               f'Pass --out a file in {out_dir()}/, or a path outside {data} (and outside the '
+                               'skill folder).')
