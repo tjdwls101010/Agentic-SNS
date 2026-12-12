@@ -33,14 +33,18 @@ def leaves():
 
 
 def test_the_top_level_map_names_the_folder_whose_files_open_without_asking(tmp_path):
-    """The skill pre-approves Read only under its state folder (SKILL.md allowed-tools): the map says where that is, as
-    this install resolves it, so an --out file meant to be read goes there (P8 shakedown: runs that put it in /tmp met a
-    denial on every read)."""
+    """The skill pre-approves Read only under the folder SKILL.md's allowed-tools names, whatever folder this install
+    resolves its state to: the map says both, and that an --out file goes in that state's out/ (P8 shakedown: runs that
+    put it in /tmp met a denial on every read; R7: with SNS_DATA_DIR elsewhere, "files there open unasked" was false)."""
+    front = (CLI.parents[1] / 'SKILL.md').read_text().split('\n---\n', 1)[0]
+    [approved] = re.findall(r'Read\((.+?)/\*\*\)', front)
     state = tmp_path / 'state-here'
     done = subprocess.run([sys.executable, CLI, '--help'], capture_output=True, text=True,
                           env={**__import__('os').environ, 'SNS_DATA_DIR': str(state)})
     text = ' '.join(done.stdout.split())
-    assert done.returncode == 0 and str(state) in text and '--out' in text and 'Read' in text
+    assert done.returncode == 0 and str(state) in text and 'Read' in text
+    assert f'Read is pre-approved only under {approved}.' in text
+    assert f'state folder {state}; --out goes in its out/ (never removed)' in text
 
 
 def test_the_top_level_map_fits_a_screen_and_names_every_command():

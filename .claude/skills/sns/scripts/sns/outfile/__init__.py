@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sns.errors import SnsError
-from sns.paths import outside_data
+from sns.paths import out_dir, outside_data
 
 FORMAT = 1
 COMPLETE = ('exhausted', 'window_reached', 'not_paginable', 'server_capped', 'not_built')
@@ -37,9 +37,24 @@ def resolve(path):
 
 
 def check_path(path):
-    """Refuse, before any request, a path inside the skill's state directory or one that cannot be written."""
+    """Refuse, before any request, a path inside the skill's state directory (but its out/) or one that cannot be
+    written; <state>/out/ itself is made (private) when the file is to go directly in it, never a folder below."""
     outside_data(path)
     target = resolve(path)
+    try:
+        info = os.lstat(target)
+    except OSError:  # nothing there yet, or a file where a folder should be (said below as a missing folder)
+        info = None
+    if info is not None and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):  # as _open, before anything runs
+        raise SnsError('argument', 'The --out path must be a regular file with no other links.',
+                       'Choose a new file path.')
+    if not target.parent.is_dir() and target.parent == Path(os.path.realpath(out_dir())):
+        try:
+            out_dir().parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            out_dir().mkdir(exist_ok=True, mode=0o700)
+        except OSError:
+            raise SnsError('argument', f'The --out directory {target.parent} cannot be created.',
+                           'Pass a path in a directory you can write.') from None
     if not target.parent.is_dir():
         raise SnsError('argument', f'The --out directory {target.parent} does not exist.',
                        'Create it first, or pass a path in an existing directory; the skill does not create it.')
@@ -190,6 +205,7 @@ class OutFile:
         self.count = 0
         self.state, self.complete, self.last_stop = None, False, None
         self.stream = None
+        outside_data(path)  # again: a folder on the way may have changed while the read connected
         try:
             self.stream = os.fdopen(_open(self.path, os.O_RDWR | os.O_CREAT), 'r+b')
             fcntl.flock(self.stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
