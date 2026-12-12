@@ -319,8 +319,8 @@ def test_another_spelling_of_the_state_folder_on_a_case_blind_disk_is_the_same_f
 
 
 def test_a_refused_file_is_left_as_it_was_even_when_a_read_would_clean_it_up(browser, data_dir):
-    """The refusal comes before anything changes: a day-old result file named as --out is not removed by the
-    cleanup that a read which goes ahead runs (review of S1)."""
+    """The refusal comes before anything changes: a day-old result file named as --out, or through a hard link of it
+    outside the state, is not removed by the cleanup that a read which goes ahead runs (review of S1)."""
     (data_dir / 'results').mkdir(parents=True)
     old = data_dir / 'results' / 'old.json'
     old.write_text('{}')
@@ -328,6 +328,25 @@ def test_a_refused_file_is_left_as_it_was_even_when_a_read_would_clean_it_up(bro
     known_tab(browser)
     code, out, _ = saved(browser, old)
     assert code == 2 and old.read_text() == '{}' and queries(browser) == [], out
+    linked = data_dir.parent / 'linked.ndjson'  # a second name outside the state for the same day-old file
+    os.link(old, linked)
+    code, out, _ = saved(browser, linked)
+    assert code == 2 and 'no other links' in json.loads(out)['message'], out
+    assert old.read_text() == '{}' and queries(browser) == []
+
+
+def test_an_out_folder_that_is_a_link_into_the_state_widens_nothing(browser, data_dir):
+    """out itself a link to results (or to the whole state): neither a file through it nor one in the folder it points
+    at is allowed — the exception is the folder named out, not what it points to (review of S1, second round)."""
+    (data_dir / 'results').mkdir(parents=True)
+    known_tab(browser)
+    for target in (data_dir / 'results', data_dir):
+        (data_dir / 'out').unlink(missing_ok=True)
+        (data_dir / 'out').symlink_to(target, target_is_directory=True)
+        for path in (data_dir / 'out' / 'r.ndjson', data_dir / 'results' / 'r.ndjson'):
+            code, out, _ = saved(browser, path)
+            assert code == 2 and 'state directory' in json.loads(out)['message'], (target, path, out)
+    assert queries(browser) == [] and list((data_dir / 'results').iterdir()) == []
 
 
 def test_a_folder_below_out_is_not_made_for_the_user(browser, data_dir):

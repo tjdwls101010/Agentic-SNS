@@ -41,6 +41,13 @@ def check_path(path):
     written; <state>/out/ itself is made (private) when the file is to go directly in it, never a folder below."""
     outside_data(path)
     target = resolve(path)
+    try:
+        info = os.lstat(target)
+    except FileNotFoundError:
+        info = None
+    if info is not None and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):  # as _open, before anything runs
+        raise SnsError('argument', 'The --out path must be a regular file with no other links.',
+                       'Choose a new file path.')
     if not target.parent.is_dir() and target.parent == Path(os.path.realpath(out_dir())):
         try:
             out_dir().parent.mkdir(parents=True, exist_ok=True, mode=0o700)
