@@ -155,6 +155,11 @@ def stops_continuing(failure):
         failure.kind == 'blocked' and failure.reason != 'rate_limited'))
 
 
+def _offers_nothing(failure):
+    """No command to continue with: the stops above, or a refused argument (continuing meets the same refusal)."""
+    return stops_continuing(failure) or (isinstance(failure, SnsError) and failure.kind == 'argument')
+
+
 def context(platform, command, target, identity, account):
     """What a handle or --out file is bound to (the platform account is kept beside it, not in it)."""
     return {'platform': platform.key, 'command': command, 'target': target, 'identity': identity,
@@ -275,7 +280,7 @@ def _read(connection, command, target, identity, reader, out_path, bound):
             reading['count'] = out.count
             reading['continuable'] = out.state is not None and not out.complete
             failure = reading.get('failure')
-            stopped = out.complete or stops_continuing(failure)
+            stopped = out.complete or _offers_nothing(failure)
             if not stopped:
                 reading['next'] = command_line(connection.invocation.cli_path, command_words(
                     platform.key, command, target, window_words(reading.get('words', []), options), options,
@@ -344,7 +349,7 @@ def _continue(connection, reading):
     continuation = reading.pop('continuation', None)
     failure = reading.get('failure')
     options = connection.options
-    if not continuation or options.get('out') or stops_continuing(failure):
+    if not continuation or options.get('out') or _offers_nothing(failure):
         return
     platform = connection.platform
     bound = context(platform, continuation['command'], continuation['target'],

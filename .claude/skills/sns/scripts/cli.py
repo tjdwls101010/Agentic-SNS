@@ -818,24 +818,24 @@ def _reddit_surface(platform):
             'exits': (0, 2, 3, 4, 5, 6, 9, 10),
         },
         'search': {
-            'help': 'Search posts, communities or users, across Reddit or inside one community.',
+            'help': 'Search posts, comments, communities or users, across Reddit or posts inside one community.',
             'run': _command(platform.search_search), 'check': platform.listing_window_check,
             'arguments': [(('text',), {'metavar': 'TEXT', 'help': 'What to search for, as one argument; sent to Reddit as '
                                                                   'it is'}),
-                          (('--type',), {'choices': platform.web_SEARCH_TYPES, 'help': 'posts (default), subs (communities) or '
-                                                                              'users'}),
+                          (('--type',), {'choices': platform.web_SEARCH_TYPES, 'help': 'posts (default), comments, subs '
+                                                                              '(communities) or users'}),
                           (('--in',), {'dest': 'within', 'metavar': 'r/NAME', 'help': 'Search posts inside this one '
                                                                                        'community'}),
                           (('--sort',), {'choices': platform.web_SEARCH_SORTS, 'help': 'relevance (default); new is newest first, '
                                                                               'comments most commented'}),
                           TIME,
-                          (('--nsfw',), {'action': 'store_true', 'help': 'Include posts marked over 18 (otherwise Reddit '
-                                                                         'leaves most out)'}),
+                          (('--nsfw',), {'action': 'store_true', 'help': 'Ask for posts marked over 18 too '
+                                                                         '(include_over_18=on)'}),
                           *WINDOW, *LIST],
-            'epilog': ['Reddit matches loosely (several words find posts with any of them). Operators inside TEXT: "exact phrase", subreddit:NAME, author:NAME, title:WORD, self:yes (text posts), site:DOMAIN, flair:NAME; url:TEXT matches loosely. Comments cannot be searched here.',
-                       "Results are Reddit's ranking, not a sample; empty means nothing matched in Reddit's index, not that nobody discussed it.",
+            'epilog': ['Reddit matches loosely (several words find posts with any of them). Operators inside TEXT: "exact phrase", subreddit:NAME, author:NAME, title:WORD, self:yes (text posts), site:DOMAIN, flair:NAME; url:TEXT matches loosely.',
+                       "Results are Reddit's ranking, not a sample; empty (7): the page found nothing, or nothing in the window; not that nobody discussed it. A result holds what the search page shows: a post's excerpt, not its text.",
                        WINDOWS],
-            'requests': LISTING,
+            'requests': "1 per search page of 7-10 results (--limit reads pages until it has that many), plus 1 account check (/api/me.json).",
             'exits': (0, 2, 3, 4, 5, 6, 7, 8, 9, 10),
         },
         'related': {

@@ -3,6 +3,7 @@ sort new (a sort left out reads as new and says so), the account a continuation 
 listing can end in."""
 import json
 
+from tests.sns.reddit import search_pages as pages
 from tests.sns.reddit.scene import VIEWER
 from tests.sns.reddit.shapes import epoch, listing, post
 from tests.sns.support.cli import command_of, more_line
@@ -85,8 +86,9 @@ def test_the_home_feed_and_a_search_with_a_window_read_as_new_too(reddit):
     reddit.me().json('/new.json', listing([post('a', epoch('2026-10-08T01:00:00')), old], after='t3_old'))
     code, out, _ = reddit.run('reddit', 'feed', '--since', '2026-10-05')
     assert code == 0 and 'feed · sort=new (window)' in out.splitlines()[0]
-    reddit.me().json('/search.json', listing([post('b', epoch('2026-10-08T01:00:00')), old], after='t3_old'),
-                     query={'sort': 'new'})
+    reddit.me().respond({'body': pages.page(pages.post('b', at='2026-10-08T01:00:00+0000'),
+                                            pages.post('old', at='2026-10-01T00:00:00+0000'))},
+                        path='/search/', query={'sort': 'new'})
     code, out, _ = reddit.run('reddit', 'search', 'sync', '--since', '2026-10-05')
     assert code == 0 and 'sort=new (window)' in out.splitlines()[0]
 

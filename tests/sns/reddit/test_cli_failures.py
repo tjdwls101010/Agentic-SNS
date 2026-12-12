@@ -131,7 +131,7 @@ def test_a_network_security_403_says_resending_gets_the_same_answer_and_blocks_n
     """R4: the HTML 403 "blocked by network security" ends the command with exit 6 and a fix that says the same command
     gets the same answer and names reads that may still answer; it is not a person block, so another read goes on."""
     page = '<html><body><p>You\'ve been blocked by network security.</p></body></html>'
-    reddit.me().respond({'status': 403, 'body': page, 'ratelimit': NO_HEADERS}, path='/search.json')
+    reddit.me().respond({'status': 403, 'body': page, 'ratelimit': NO_HEADERS}, path='/search/')
     code, out, _ = reddit.run('reddit', 'search', 'example')
     envelope = json.loads(out)
     assert code == 6 and envelope['error'] == 'failed' and 'this network' in envelope['message'], envelope

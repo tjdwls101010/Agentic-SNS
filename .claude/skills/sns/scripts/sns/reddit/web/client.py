@@ -14,7 +14,7 @@ from sns.reddit.web import headers, routes
 from sns.reddit.web.classify import classify, outcome
 from sns.reddit.web.records import community, moderator, page, rule, user, wiki_index, wiki_page
 from sns.reddit.web.targets import BASE, parse_target
-from sns.reddit.web import tree
+from sns.reddit.web import search_page, tree
 
 FETCH = Path(__file__).with_name('fetch.js').read_text(encoding='utf-8')
 REDIRECTS = (301, 302, 303, 307, 308)
@@ -106,7 +106,8 @@ class Client:
 
     def _send(self, request):
         """One request in one guard slot: the envelope, with the window it reported recorded and a stop recorded."""
-        args = {'url': request.url} if request.url else {'path': request.path, 'query': request.query}
+        args = {'url': request.url} if request.url else {'path': request.path, 'query': request.query,
+                                                         **({'html': True} if request.html else {})}
         bucket = request.bucket
         with self.guard.request(scope=bucket) as slot:
             envelope = _envelope(self.aside.run(FETCH, args))
@@ -147,9 +148,9 @@ class Client:
             if hop == HOPS - 1:
                 break
             path, query = _location(envelope.get('location'))
-            if path.endswith('/.json'):
+            if path.endswith('/.json') and not request.html:
                 path = path[:-len('/.json')] + '.json'
-            if routes.bucket_of(path, redirected=True) != request.bucket:
+            if routes.bucket_of(path, redirected=True, html=request.html) != request.bucket:
                 raise SnsError('failed', 'Reddit redirected to another kind of endpoint.', 'Report this as a skill bug.')
             request = replace(request, path=path, query=query)
         raise SnsError('failed', f'Reddit redirected more than {HOPS - 1} times.',
@@ -181,9 +182,12 @@ class Client:
     # --- what the commands read --------------------------------------------------------------------------------
 
     def listing(self, request):
-        """(records, after) of one listing page; an explicitly empty page is ([], None)."""
+        """(records, after) of one listing page, or of one search page (after: the address of its next results); an
+        explicitly empty page is ([], None)."""
         try:
             body = self.get(request)
+            if request.html:
+                return search_page.results(body, request.results)
         except SnsError as error:
             if error.kind == 'empty':
                 return [], None

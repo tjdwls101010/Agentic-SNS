@@ -86,8 +86,7 @@ Writing, settings, ads, AI chat and games are not reading surfaces and are not l
 | Replies to your comments and posts, mentions | Inbox | command: `reddit me comment-replies\|post-replies\|mentions` |
 | A post with its comments, a comment in full, the next batch | Post page | command: `reddit post POST`, `reddit comments POST` |
 | Other discussions of the same link | Post "other discussions" | command: `reddit related POST` |
-| Search: posts, communities, users | Search tabs | command: `reddit search TEXT --type posts\|subs\|users` |
-| Search: comments | Search tab | in recon (R13) |
+| Search: posts, comments, communities, users (read from the search page; a post's excerpt, not its text) | Search tabs | command: `reddit search TEXT --type posts\|comments\|subs\|users` |
 | Post pictures (gallery, image, a video's preview) | Post media | command: `reddit images POST` |
 | Pictures in comments | Comment media | none — undetermined (reopen with a comment with a picture; R2a) |
 | Video captions | Post video | none — undetermined (reopen with a video with captions; R14c) |

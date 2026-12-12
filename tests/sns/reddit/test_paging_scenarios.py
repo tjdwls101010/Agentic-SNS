@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from tests.sns.reddit import search_pages as pages
 from tests.sns.reddit.scene import fixture
 from tests.sns.reddit.shapes import epoch, listing, post
 from tests.sns.support.cli import command_of
@@ -182,6 +183,6 @@ def test_search_in_needs_posts_and_one_community(reddit, case):
 
 def test_an_empty_search_is_one_request_and_exit_7(reddit):
     case = PAGING['search']['cases'][2]
-    reddit.me().json('/search.json', listing([]))
+    reddit.me().respond({'body': pages.page(empty=True)}, path='/search/')
     code, out, _ = reddit.run('reddit', 'search', 'x')
     assert code == case['expected']['code'] and len(listing_requests(reddit)) == case['expected']['requests']

@@ -15,7 +15,7 @@ SUB_SORTS = ('hot', 'new', 'top', 'rising', 'controversial')
 COMMENT_SORTS = ('best', 'top', 'new', 'controversial', 'old', 'qa')
 PROFILE_TYPES = ('overview', 'posts', 'comments')
 PROFILE_SORTS = ('new', 'hot', 'top', 'controversial')
-SEARCH_TYPES = ('posts', 'subs', 'users')
+SEARCH_TYPES = ('posts', 'comments', 'subs', 'users')
 SEARCH_SORTS = ('relevance', 'hot', 'top', 'new', 'comments')
 TIMES = ('hour', 'day', 'week', 'month', 'year', 'all')
 ME_COLLECTIONS = ('subs', 'saved', 'upvoted', 'downvoted', 'hidden', 'comment-replies', 'post-replies', 'mentions')
@@ -26,21 +26,28 @@ PAGE_SIZE = 100          # what a listing page asks for; what is not shown waits
 THREAD_LIMIT = 500       # comments a post read asks for
 THREAD_DEPTH = 10
 BATCH = 100              # ids one morechildren request may carry
-GENERAL, WIKI, SHARE = 'general', 'wiki', 'share'
+GENERAL, WIKI, SHARE, SEARCH_PAGE = 'general', 'wiki', 'share', 'search_page'
 
 _SUB = r'[A-Za-z0-9_]+'
 _ID = r'[A-Za-z0-9]+'
 _ROUTES = (
     (r'/(best|hot|new|top|rising|controversial)\.json', GENERAL),
-    (rf'/r/{_SUB}(\+{_SUB})*/(hot|new|top|rising|controversial|search)\.json', GENERAL),
+    (rf'/r/{_SUB}(\+{_SUB})*/(hot|new|top|rising|controversial)\.json', GENERAL),
     (rf'/r/{_SUB}/about(/rules|/moderators)?\.json', GENERAL),
     (rf'/user/[A-Za-z0-9_-]+/m/{_SUB}/(hot|new|top|rising|controversial)\.json', GENERAL),
     (rf'/r/{_SUB}/wiki/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?\.json', WIKI),
     (rf'/(r/{_SUB}/)?comments/{_ID}(/[^/]+/{_ID})?\.json', GENERAL),
     (rf'/duplicates/{_ID}\.json', GENERAL),
     (r'/user/[A-Za-z0-9_-]+/(about|overview|submitted|comments|saved|upvoted|downvoted|hidden)\.json', GENERAL),
-    (r'/(search|subreddits/search|subreddits/mine/subscriber|api/me|api/morechildren)\.json', GENERAL),
+    (r'/(subreddits/search|subreddits/mine/subscriber|api/me|api/morechildren)\.json', GENERAL),
     (r'/message/(comments|selfreply|mentions)\.json', GENERAL),
+)
+# The pages read as HTML: the site's search and one community's (B6: search.json answers 403 from some networks).
+_PAGES = (
+    (r'/search/', SEARCH_PAGE),
+    (rf'/r/{_SUB}/search/', SEARCH_PAGE),
+    (r'/svc/shreddit/search/', SEARCH_PAGE),          # the next results: a part the page loads itself
+    (rf'/svc/shreddit/r/{_SUB}/search/', SEARCH_PAGE),
 )
 
 
@@ -52,10 +59,12 @@ class Request:
     personal: bool = False       # the user's own surface: an empty modhash there means logged out
     url: str | None = None       # a share link, requested as a page
     inbox: bool = False          # a /message listing: its t1 children are replies sent to the account
+    html: bool = False           # the page a person sees (search), not a .json endpoint
+    results: str | None = None   # a search page: the --type its results are read as (the page's own type= aside)
 
     @property
     def bucket(self):
-        return SHARE if self.url else bucket_of(self.path)
+        return SHARE if self.url else bucket_of(self.path, html=self.html)
 
     @property
     def measured(self):
@@ -63,16 +72,17 @@ class Request:
         return self.url is None
 
 
-def bucket_of(path, redirected=False):
-    """The bucket of an allowed path; anything else is refused (an argument error for a path this skill built, a failed
-    read when Reddit's redirect led there)."""
+def bucket_of(path, redirected=False, html=False):
+    """The bucket of an allowed path (html: of an allowed page); anything else is refused (an argument error for a path
+    this skill built, a failed read when Reddit's redirect led there)."""
     refusal = SnsError('failed', 'Reddit redirected to an endpoint this skill does not read.',
                        'Open the link in the Aside browser and pass its permalink.') if redirected else \
         SnsError('argument', 'Not a Reddit endpoint this skill reads.', 'Report this as a skill bug.')
-    if (not isinstance(path, str) or not re.fullmatch(r'/(?!/)[A-Za-z0-9_+./-]+\.json', path)
+    shape = r'/(?!/)[A-Za-z0-9_+./-]+/' if html else r'/(?!/)[A-Za-z0-9_+./-]+\.json'
+    if (not isinstance(path, str) or not re.fullmatch(shape, path)
             or any(part in ('.', '..') for part in path.split('/'))):
         raise refusal
-    for pattern, bucket in _ROUTES:
+    for pattern, bucket in _PAGES if html else _ROUTES:
         if re.fullmatch(pattern, path):
             return bucket
     raise refusal
@@ -128,14 +138,25 @@ def profile(user, kind, sort, time=None, after=None):
     return Request(f'/user/{user}/{path}.json', _query(limit=PAGE_SIZE, sort=sort, t=time, after=after))
 
 
-def search(text, kind, sort, time=None, sub=None, nsfw=False, after=None):
-    values = _query(limit=PAGE_SIZE, q=text, type={'posts': 'link', 'subs': 'sr', 'users': 'user'}[kind], sort=sort,
-                    t=time, after=after)
-    if sub:
-        values['restrict_sr'] = 1
+def search_page(text, kind, sort, time=None, sub=None, nsfw=False):
+    """The site's search page (or a community's) as HTML: what a person sees for these words; its next results come
+    from the address it names (search_next)."""
+    values = _query(q=text, type={'posts': 'posts', 'comments': 'comments', 'subs': 'communities',
+                                  'users': 'people'}[kind], sort=sort, t=time)
     if nsfw:
         values['include_over_18'] = 'on'
-    return Request(f'/r/{sub}/search.json' if sub else '/search.json', values)
+    return Request(f'/r/{sub}/search/' if sub else '/search/', values, expect='search_page', html=True, results=kind)
+
+
+def search_next(path, query, kind):
+    """The next results a search page named (its own address for them), read as `kind`; an address that is not a
+    search page (a handle the model passed back) is refused before it is sent."""
+    try:
+        bucket_of(path, html=True)
+    except SnsError:
+        raise SnsError('argument', 'This continuation does not name a Reddit search page, so it cannot be followed.',
+                       'Search again: run the same reddit search without --after (with --out, a new path).') from None
+    return Request(path, query, expect='search_page', html=True, results=kind)
 
 
 def related(post_id, after=None):
