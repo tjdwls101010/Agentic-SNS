@@ -151,3 +151,15 @@ def test_a_page_facebook_says_is_not_there_is_exit_9_and_leaves_no_handle(browse
     code, out, _ = run(browser, 'profile', 'no.such')
     result = json.loads(out)
     assert code == 9 and result['error'] == 'unavailable' and 'next' not in result
+
+
+def test_a_dated_profile_without_a_limit_reads_every_page_until_facebook_has_no_more(browser):
+    """E14: Facebook filters a profile's dates itself, so a dated read reads on (its requests: line says so)."""
+    known_tab(browser)
+    browser.respond('facebook.query', query_result(graphql_body(TIMELINE, [story('A', '2026-09-20T00:00:00Z')], True,
+                                                                'CUR2')))
+    browser.respond('facebook.query', query_result(graphql_body(TIMELINE, [story('B', '2026-09-10T00:00:00Z')], False)))
+    code, out, _ = run(browser, 'profile', '1000777', '--since', '2026-09-01', '--until', '2026-09-30', '--json',
+                       env={'TZ': 'UTC'})
+    assert code == 0, out
+    assert [r['id'] for r in json.loads(out)['results']] == ['A', 'B'] and len(queries(browser)) == 2

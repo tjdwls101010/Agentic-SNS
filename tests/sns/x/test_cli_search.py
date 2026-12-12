@@ -122,3 +122,11 @@ def test_a_date_option_beside_a_date_operator_in_the_query_is_refused(browser):
         code, out, _ = run(browser, 'search', query, flag, '2026-10-12')
         assert code == 2 and 'since:' in json.loads(out)['message'], out
     assert queries(browser) == []
+
+
+def test_a_dated_search_without_a_limit_reads_one_page_and_offers_more(browser):
+    """E14: unlike Threads, Facebook and Naver, X takes the dates as its own since:/until: operators in the query, so a
+    dated search is an ordinary search: one page, then more: (its help names no read to the end)."""
+    known_tab(browser).respond('x.query', results([tweet('3')], bottom='CUR2'))
+    code, out, _ = run(browser, 'search', 'topic', '--since', '2026-10-12')
+    assert code == 0 and len(query_args(browser)) == 1 and more_line(out), out

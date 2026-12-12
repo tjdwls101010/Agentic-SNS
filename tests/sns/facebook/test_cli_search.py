@@ -198,3 +198,15 @@ def test_a_modules_kind_that_arrives_in_a_later_piece_applies_to_its_entities(br
     browser.respond('facebook.query', deferred([json.loads(results_body([edge], has_next=False)), piece]))
     code, out, _ = run(browser, 'search', 'sample', '--json')
     assert [(r['kind'], r['id']) for r in json.loads(out)['results']] == [('page', '602')], out
+
+
+def test_a_dated_search_without_a_limit_reads_every_page_until_facebook_has_no_more(browser):
+    """E14: Facebook filters a search's dates itself, so a dated search reads on (its requests: line says so)."""
+    known_tab(browser)
+    browser.respond('facebook.query', query_result(results_body([{'node': {**story('S1'), '__typename': 'Story'}}],
+                                                                has_next=True, cursor='S2')))
+    browser.respond('facebook.query', query_result(results_body([{'node': {**story('S2'), '__typename': 'Story'}}],
+                                                                has_next=False)))
+    code, out, _ = run(browser, 'search', 'ai', '--since', '2026-01-01', '--json')
+    assert code == 0, out
+    assert [r['id'] for r in json.loads(out)['results']] == ['S1', 'S2'] and len(queries(browser)) == 2

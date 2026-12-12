@@ -76,10 +76,11 @@ def test_each_command_explains_every_argument_and_only_its_exit_codes(word, name
             continue
         assert action.help and action.help != argparse.SUPPRESS, (word, name, action.dest)
     spec = cli.surface(PLATFORMS[word], COMMANDS[word])[name]
-    listed = [line.split()[0] for line in text.split('exit codes:\n')[1].splitlines() if line.strip()]
+    block = [line for line in text.split('\nexit codes:\n')[1].splitlines() if line.strip()]
+    listed = re.findall(r'(?:^ +|· )(\d+) ', '\n'.join(block), re.M)
     assert [int(code) for code in listed] == list(spec['exits'])
     assert set(spec['exits']) <= set(cli.EXIT_CODES) and 0 in spec['exits'] and 2 in spec['exits']
-    assert all(len(line) <= 90 for line in text.split('exit codes:\n')[1].splitlines()), (word, name)
+    assert len(block) <= 3 and all(len(line) <= 90 for line in block), (word, name, block)
     assert 'max-requests' not in text and 'max_requests' not in text
 
 
@@ -135,14 +136,13 @@ def width(monkeypatch):
 
 
 def parts(text):
-    """(③④, ⑤, ⑥) of a leaf: what it reads up to its one requests: line, the common block, the exit codes."""
+    """(①–④, ⑤, ⑥) of a leaf: usage, what it costs and reads, its arguments and meanings; the common block from
+    output:; the exit codes."""
     head, exits = text.split('\nexit codes:\n')
-    lines = head.split('\n')
-    marks = [i for i, line in enumerate(lines) if line.startswith('requests:')]
-    if not marks:
+    if '\noutput:' not in head:
         return head, '', exits
-    assert len(marks) == 1, marks
-    return '\n'.join(lines[:marks[0] + 1]), '\n'.join(lines[marks[0] + 1:]), exits
+    reads, common = head.split('\noutput:', 1)
+    return reads, 'output:' + common, exits
 
 
 @pytest.mark.parametrize('word,name,leaf', REAL_LEAVES, ids=lambda v: v if isinstance(v, str) else '')
@@ -152,6 +152,10 @@ def test_a_leaf_says_what_it_reads_first_and_stays_short(word, name, leaf, width
     assert len(text) <= 3200, len(text)
     assert len(reads) <= 2500, len(reads)
     assert (name == 'doctor') == ('\nrequests:' not in reads), 'every command but doctor has its one requests: line'
+    if name != 'doctor':
+        assert reads.count('\nrequests:') == 1, 'one requests: line'
+        listed = min(reads.index(mark) for mark in ('\narguments:', '\noptions:') if mark in reads)
+        assert reads.index('\nrequests:') < listed, 'what a read costs comes before its arguments (R6)'
     common = [line for line in common.splitlines() if line.strip()]
     assert len(common) <= 6, common
     if name in ('doctor', 'schema'):
@@ -159,6 +163,9 @@ def test_a_leaf_says_what_it_reads_first_and_stays_short(word, name, leaf, width
     flags = {flag for action in leaf._actions for flag in action.option_strings}
     joined = '\n'.join(common)
     assert 'saved=' in joined and f'{word} schema result' in joined
+    spec = cli.surface(REAL_PLATFORMS[word], REAL_COMMANDS[word])[name]
+    where = 'sections' if spec.get('sections') else 'results'
+    assert f'records under {where}' in joined and 'removed' in joined, 'where the saved file keeps the records (R3)'
     for flag in ('--json', '--out'):
         assert (flag in joined) == (flag in flags), flag
     assert ('tab opened' in joined) == (word in TAB_PLATFORMS)
@@ -198,3 +205,32 @@ def test_following_one_lead_reads_at_most_15000_characters_of_help(word, width):
     path = ['post', CHAIN[word], 'profile', 'search', 'images']
     total = len(cli.parser(cli.load_platforms()).format_help()) + sum(len(by_name[name].format_help()) for name in path)
     assert total <= 15_000, total
+
+
+WINDOW_TO_END = ('threads', 'search'), ('facebook', 'profile'), ('facebook', 'search'), ('naver-blog', 'search')
+
+
+@pytest.mark.parametrize('word,name,leaf', REAL_LEAVES, ids=lambda v: v if isinstance(v, str) else '')
+def test_a_read_that_goes_to_the_end_of_a_date_window_says_so_where_it_states_its_cost(word, name, leaf):
+    """E14: the platform filters these dates itself and the shared reader reads a server-filtered window on, so a dated
+    read without --limit reads every page until the platform has no more (each command's protocol test shows the next
+    page asked for; X folds the dates into its query and reads one page); its requests: line says so, no other does."""
+    spec = cli.surface(REAL_PLATFORMS[word], REAL_COMMANDS[word])[name]
+    assert bool(spec.get('window_to_end')) == ((word, name) in WINDOW_TO_END), (word, name)
+    line = next((l for l in leaf.format_help().splitlines() if l.startswith('requests:')), '')
+    said = 'every page until' in line and 'add --limit to cap' in line
+    assert said == ((word, name) in WINDOW_TO_END), (word, name, line)
+
+
+def test_no_observation_date_is_told_to_the_model(capsys):
+    """R11: a leaf's help and every schema object state facts, not when they were observed (that belongs to the
+    development record)."""
+    for word, name, leaf in REAL_LEAVES:
+        found = [d for d in re.findall(r'20\d\d-\d\d-\d\d', leaf.format_help())]
+        assert not found, (word, name, found)
+    from sns.maintenance import objects
+    for word, module in REAL_PLATFORMS.items():
+        for name in [None, *objects(module.PLATFORM)]:
+            cli.main([word, 'schema', *([name] if name else [])])
+            out = capsys.readouterr().out
+            assert not re.findall(r'20\d\d-\d\d-\d\d', out), (word, name)
