@@ -105,6 +105,7 @@ def post(record, label, chars, full=False):
             f'score={count(record.get("score"))}' + (f' ({record["upvote_ratio"]:.0%})'
                                                      if record.get('upvote_ratio') is not None else ''),
             f'comments={count(record.get("num_comments"))}']
+    head = [part for part in head if part is not None]  # a search result does not know its post type
     if record.get('flair'):
         head.append(f'flair={quote(record["flair"])}')
     head += _markers(record)
@@ -113,6 +114,8 @@ def post(record, label, chars, full=False):
     lines = [f'[{label}] ' + ' · '.join(head), '     title: ' + quote(flatten(record.get('title')))]
     if record.get('text'):
         lines.append('     ' + _text(record['text'], None if full else chars))
+    if record.get('excerpt'):  # a search result: Reddit's excerpt of the text, not the text
+        lines.append('     ' + _text(record['excerpt'], chars, 'excerpt'))
     lines += [_media(item) for item in record.get('media') or []]
     poll = record.get('poll')
     if poll:
@@ -147,7 +150,10 @@ def comment(record, label, chars, labels, context=False):
         head.append('context')
     if record.get('anchor'):
         head.append('linked')
-    lines = [f'{indent}[{label}] ' + ' · '.join(head), f'{indent}     ' + _text(record.get('text'), chars)]
+    lines = [f'{indent}[{label}] ' + ' · '.join(head)]
+    if record.get('post_title'):  # a search result names the post it sits under
+        lines.append(f'{indent}     on: r/{record.get("subreddit")} · {quote(flatten(record["post_title"]))}')
+    lines.append(f'{indent}     ' + _text(record.get('text'), chars))
     lines += [_media(item, indent) for item in record.get('media') or []]
     lines.append(f'{indent}     url: {record.get("url")}')
     return '\n'.join(lines)
@@ -156,6 +162,8 @@ def comment(record, label, chars, labels, context=False):
 def community(record, label, chars):
     head = [f'r/{record.get("name")}', f'{count(record.get("subscribers"))} subscribers',
             f'{count(record.get("active"))} active', record.get('visibility') or '?']
+    if 'weekly_visitors' in record:  # a search result shows its weekly visitors, not its subscribers
+        head = [f'r/{record.get("name")}', f'{count(record.get("weekly_visitors"))} weekly visitors']
     if record.get('nsfw'):
         head.append('nsfw')
     if record.get('created_at'):
@@ -205,6 +213,8 @@ def user(record, label, chars):
     head = [f'u/{record.get("name")}', f'post_karma={count(record.get("post_karma"))}',
             f'comment_karma={count(record.get("comment_karma"))}',
             'since ' + (record.get('created_at') or '?')[:10]]
+    if 'karma' in record:  # a search result shows the total karma only
+        head = [f'u/{record.get("name")}', f'karma={count(record.get("karma"))}']
     head += [key for key in ('moderator', 'admin', 'verified') if record.get(key)]
     lines = [f'[{label}] ' + ' · '.join(head)]
     if record.get('text'):

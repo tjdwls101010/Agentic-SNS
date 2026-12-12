@@ -1,5 +1,7 @@
-"""search: posts, communities or users, across Reddit or inside one community. The words go to Reddit as they are, so
-its operators work; Reddit matches words loosely, so what comes back is Reddit's ranking of loose matches."""
+"""search: posts, comments, communities or users, across Reddit or posts inside one community, read from Reddit's own
+search page (its .json search answers 403 from some networks). The words go to Reddit as they are, so its operators
+work; Reddit matches words loosely, so what comes back is Reddit's ranking of loose matches. A page holds what a person
+sees — a few results, fewer fields than a listing — and names where its next results are."""
 from sns import reading
 from sns.errors import SnsError
 
@@ -19,8 +21,10 @@ def search(platform, invocation):
             raise SnsError('argument', '--in searches posts inside one community.',
                            'Drop --in, or search --type posts.')
         within = web.require(web.parse_target(options['within']), 'search --in').sub
-    if kind != 'posts' and (options.get('since') or options.get('until') or options.get('time')):
-        raise SnsError('argument', '--since, --until and --time apply to posts.', 'Drop them, or search --type posts.')
+    if kind != 'posts' and (options.get('since') or options.get('until')):
+        raise SnsError('argument', '--since and --until apply to posts.', 'Drop them, or search --type posts.')
+    if kind in ('subs', 'users') and options.get('time'):
+        raise SnsError('argument', '--time applies to posts and comments.', 'Drop it, or search --type posts.')
     shown, sort, sort_words = resolve_sort(options, 'relevance')
     identity = {'sort': shown, 'time': options.get('time'), 'type': kind,
                 'within': f'r/{within}' if within else None, 'nsfw': True if options.get('nsfw') else None}
@@ -28,10 +32,17 @@ def search(platform, invocation):
         + (['--in', f'r/{within}'] if within else []) + (['--nsfw'] if options.get('nsfw') else [])
     order = 'newest_first' if sort == 'new' else 'ranked'
 
+    def request(after):
+        if after is None:
+            return web.route_search_page(text, kind, sort, options.get('time'), within, bool(options.get('nsfw')))
+        if not after.startswith('/svc/shreddit/'):  # a .json search's next page (a fullname), saved before B6
+            raise SnsError('argument', 'This continues a search an earlier version of the skill read.',
+                           'Run the search again without --after (with --out: a new path).')
+        return web.route_search_next(*web.search_next_request(after))
+
     def read(connection, state, out):
-        return read_pages(connection, state, out, request=lambda after: web.route_search(
-            text, kind, sort, options.get('time'), within, bool(options.get('nsfw')), after), command='search',
-            target=text, identity=identity, words=words, order=order)[0]
+        return read_pages(connection, state, out, request=request, command='search', target=text, identity=identity,
+                          words=words, order=order)[0]
 
     return reading.run(platform, invocation, command='search', target=text, identity=identity, reader=read,
                        window=window_of(options, order))

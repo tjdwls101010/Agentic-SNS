@@ -3,50 +3,132 @@ import json
 
 import pytest
 
+from tests.sns.reddit import search_pages as pages
 from tests.sns.reddit.scene import VIEWER
 from tests.sns.reddit.shapes import listing, post
 from tests.sns.support.cli import command_of, more_line
 
 
+def page(reddit, document, path='/search/', **query):
+    """The search page Reddit serves for these query values (the words, type and sort at least)."""
+    return reddit.respond({'body': document}, path=path, query=query)
+
+
 def test_search_sends_the_words_as_they_are(reddit):
-    reddit.me().json('/search.json', listing([post('a')]), query={'q': '"claude code" author:someone', 'type': 'link',
-                                                                    'sort': 'relevance'})
+    reddit.me()
+    page(reddit, pages.page(pages.post('a')), q='"claude code" author:someone', type='posts', sort='relevance')
     code, out, _ = reddit.run('reddit', 'search', '"claude code" author:someone')
-    assert code == 0 and out.startswith('reddit search · sort=relevance · type=posts · 1 shown')
+    assert code == 0 and out.startswith('reddit search · sort=relevance · type=posts · 1 shown'), out
+    assert reddit.paths() == ['/api/me.json', '/search/'] and reddit.fetches()[1]['html'] is True
 
 
 def test_search_inside_one_community(reddit):
-    reddit.me().json('/r/example/search.json', listing([post('a')]), query={'restrict_sr': 1, 'q': 'sync'})
+    reddit.me()
+    page(reddit, pages.page(pages.post('a')), path='/r/example/search/', q='sync', sort='new')
     code, out, _ = reddit.run('reddit', 'search', 'sync', '--in', 'r/example', '--sort', 'new')
     assert code == 0 and 'within=r/example' in out.splitlines()[0]
 
 
 def test_search_communities_and_users(reddit):
-    reddit.me().json('/search.json', listing([{'kind': 't5', 'data': {'id': 's1', 'name': 't5_s1',
-                                                                       'display_name': 'ObsidianMD',
-                                                                       'subscribers': 200000}}]), query={'type': 'sr'})
+    reddit.me()
+    page(reddit, pages.page(pages.community('s1', 'ObsidianMD', visitors=200000)), type='communities')
     code, out, _ = reddit.run('reddit', 'search', 'obsidian', '--type', 'subs')
-    assert code == 0 and '[s1] r/ObsidianMD · 200000 subscribers' in out
+    assert code == 0 and '[s1] r/ObsidianMD · 200000 weekly visitors' in out, out
+    reddit.me()
+    page(reddit, pages.page(pages.person('u1', 'someone', karma=5)), type='people')
+    code, out, _ = reddit.run('reddit', 'search', 'someone', '--type', 'users')
+    assert code == 0 and '[u1] u/someone · karma=5' in out, out
+
+
+def test_search_comments_names_the_post_each_sits_under(reddit):
+    """R13: --type comments reads the comments Reddit's search page finds, each with its post."""
+    reddit.me()
+    page(reddit, pages.page(pages.comment('c1', post_title='Weekly limits thread', votes=7)), type='comments')
+    code, out, _ = reddit.run('reddit', 'search', 'limits', '--type', 'comments')
+    assert code == 0 and '[c1] u/replier' in out and 'score=7' in out, out
+    assert 'on: r/example · "Weekly limits thread"' in out and 'See the doc (https://example.com/doc)' in out
+
+
+def test_a_post_shows_the_pages_excerpt_and_the_text_stays_unread(reddit):
+    for _ in range(2):
+        reddit.me()
+        page(reddit, pages.page(pages.post('a', snippet='The cap went down this week')))
+    code, out, _ = reddit.run('reddit', 'search', 'cap', '--json')
+    [record] = json.loads(out)['results']
+    assert code == 0 and record['excerpt'] == 'The cap went down this week' and record['text'] is None
+    code, out, _ = reddit.run('reddit', 'search', 'cap')  # the same page again, as text
+    assert 'excerpt[27 of 27 chars shown]: "The cap went down this week"' in out, out
+
+
+def test_more_reads_the_next_results_where_the_page_said_they_are(reddit):
+    following = '/svc/shreddit/search/?q=cap&type=posts&sort=relevance&cursor=CUR1'
+    reddit.me()
+    page(reddit, pages.page(pages.post('a'), pages.post('b'), following=following), q='cap')
+    code, out, _ = reddit.run('reddit', 'search', 'cap', '--json')
+    first = json.loads(out)
+    assert code == 0 and [r['id'] for r in first['results']] == ['t3_a', 't3_b'] and first['request_count'] == 2
+    reddit.me()
+    page(reddit, pages.page(pages.post('c')), path='/svc/shreddit/search/', cursor='CUR1', q='cap')
+    code, out, _ = reddit.run(*command_of('more: ' + first['next']))
+    second = json.loads(out)
+    assert code == 0 and [r['id'] for r in second['results']] == ['t3_c'], second
+    assert reddit.paths()[-1] == '/svc/shreddit/search/' and reddit.fetches()[-1]['html'] is True
+
+
+def test_limit_reads_pages_until_it_has_enough(reddit):
+    following = '/svc/shreddit/search/?q=cap&type=posts&sort=relevance&cursor=CUR1'
+    reddit.me()
+    page(reddit, pages.page(pages.post('a'), pages.post('b'), following=following), q='cap')
+    page(reddit, pages.page(pages.post('c'), pages.post('d')), path='/svc/shreddit/search/', cursor='CUR1')
+    code, out, _ = reddit.run('reddit', 'search', 'cap', '--limit', '3', '--json')
+    envelope = json.loads(out)
+    assert code == 0 and [r['id'] for r in envelope['results']] == ['t3_a', 't3_b', 't3_c']
+    assert envelope['request_count'] == 3, 'the account check and one request per page'
+
+
+def test_a_page_that_changed_is_a_failure_not_an_empty_search(reddit):
+    reddit.me()
+    page(reddit, pages.page(side=pages.community('s9', 'elsewhere')))
+    code, out, _ = reddit.run('reddit', 'search', 'cap')
+    assert code == 6 and json.loads(out)['message'].startswith("Reddit's search page has changed"), out
+
+
+def test_a_handle_of_the_json_search_is_refused_before_any_request(reddit):
+    """A more: handle saved by the .json search continues from a fullname, not a page's address: exit 2, and no
+    search request is sent."""
+    from sns import handles
+    from sns.reading import context
+    from sns.reddit import PLATFORM
+    old = context(PLATFORM, 'search', 'cap', {'sort': 'relevance', 'time': None, 'type': 'posts', 'within': None,
+                                              'nsfw': None}, 'u0')
+    number = handles.save(old, {'cursor': 't3_old'}, viewer='example_viewer', deadline=None)
+    reddit.me()
+    code, out, _ = reddit.run('reddit', 'search', 'cap', '--after', str(number))
+    assert code == 2 and 'earlier version' in json.loads(out)['message'], out
+    assert '/search/' not in reddit.paths() and not any(p.startswith('/svc/') for p in reddit.paths())
 
 
 def test_search_refusals(reddit):
     for args in (['x', '--type', 'subs', '--in', 'r/example'], ['x', '--in', 'r/a+b'], ['   '],
                  ['x', '--type', 'users', '--since', '2026-01-01', '--sort', 'new'],
-                 ['x', '--type', 'users', '--since', '2026-01-01']):
+                 ['x', '--type', 'users', '--since', '2026-01-01'], ['x', '--type', 'comments', '--in', 'r/example'],
+                 ['x', '--type', 'subs', '--time', 'week']):
         code, out, _ = reddit.run('reddit', 'search', *args)
         assert code == 2, args
     assert reddit.fetches() == []
 
 
 def test_an_empty_search_is_not_retried(reddit):
-    reddit.me().json('/search.json', listing([]))
+    reddit.me()
+    page(reddit, pages.page(empty=True))
     code, out, _ = reddit.run('reddit', 'search', '"zqxv plorbnik"')
-    assert code == 7 and reddit.paths() == ['/api/me.json', '/search.json']
+    assert code == 7 and reddit.paths() == ['/api/me.json', '/search/']
 
 
 def test_an_empty_search_in_a_window_is_empty(reddit):
     # measured 2026-10-20: an empty answer under --since came back as 8
-    reddit.me().json('/r/example/search.json', listing([]))
+    reddit.me()
+    page(reddit, pages.page(empty=True), path='/r/example/search/')
     code, out, _ = reddit.run('reddit', 'search', 'x', '--in', 'r/example', '--sort', 'new', '--since', '2026-10-13',
                               '--json')
     envelope = json.loads(out)
@@ -143,3 +225,27 @@ def test_me_collections_read_posts_and_comments_across_pages(reddit, collection)
     second = json.loads(out)
     assert code == 0 and second['results'][0]['id'] == 't1_c1' and second['results'][0]['kind'] == 'comment'
     assert second['request_count'] == 2 and reddit.paths() == ['/api/me.json', path, '/api/me.json', path]
+
+
+def test_a_rate_limit_on_the_search_page_stops_its_bucket_only(reddit):
+    """The search page has a window of its own (600, Reddit's headers): a 429 there holds that bucket; a listing goes on."""
+    reddit.me().respond({'status': 429, 'body': '', 'ratelimit': {'used': '600', 'remaining': '0', 'reset': '200'}},
+                        path='/search/')
+    code, out, _ = reddit.run('reddit', 'search', 'cap')
+    assert code == 10 and json.loads(out)['limit']['scope'] == 'search_page', out
+    reddit.me()
+    code, out, _ = reddit.run('reddit', 'search', 'cap')
+    assert code == 10 and reddit.paths().count('/search/') == 1, 'the search page is not asked again before its reset'
+    reddit.me().json('/r/example/top.json', listing([post('a')]))
+    code, out, _ = reddit.run('reddit', 'sub', 'r/example', '--sort', 'top')
+    assert code == 0
+
+
+def test_a_challenge_on_the_search_page_blocks_every_reddit_read(reddit):
+    reddit.me().respond({'status': 403, 'body': '<html><script src="/js_challenge.js"></script></html>'},
+                        path='/search/')
+    code, out, _ = reddit.run('reddit', 'search', 'cap')
+    assert code == 5 and json.loads(out)['error'] == 'blocked'
+    sent = len(reddit.fetches())
+    code, out, _ = reddit.run('reddit', 'feed')
+    assert code == 5 and len(reddit.fetches()) == sent
