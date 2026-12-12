@@ -1483,7 +1483,14 @@ def main(argv=None, platforms=None, commands=None):
         options = vars(parser(platforms, hidden=hidden, commands=commands).parse_args(argv))
         module = platforms[options['platform']]
         # an old install's data/, for every platform, before anything else (a later reinstall removes it again)
-        adopt_all([m.PLATFORM for m in platforms.values()], deadline, own=module.PLATFORM.key)
+        try:
+            adopt_all([m.PLATFORM for m in platforms.values()], deadline, own=module.PLATFORM.key)
+        except SnsError as error:
+            if options['command'] != 'schema':
+                raise
+            # schema sends nothing and reads no state, so it still describes (B8); every read stops here until fixed
+            print(f'The old data/ was not taken in: {error.message} {error.fix} Reads stop until it is.',
+                  file=sys.stderr)
         if options['command'] == 'idle':
             outcome = idle(module.PLATFORM, Invocation(options, deadline, {w: m.PLATFORM for w, m in platforms.items()},
                                                        cli_path()), options['account'], options['token'], options['after'])

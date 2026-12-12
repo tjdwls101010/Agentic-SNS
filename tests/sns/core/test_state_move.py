@@ -425,6 +425,27 @@ def test_a_number_too_large_for_a_float_in_old_state_is_unreadable_not_a_crash(w
     assert code == 0 and result['ok'], result
     code, result = world.run(skill, 'sub', 'r/python')
     assert code == 5 and world.state()[0]['person']['reason'] == 'unreadable' and world.requests() == [], result
+def test_schema_still_describes_where_the_old_state_cannot_be_taken_in_and_reads_still_stop(world):
+    """B8 (R2): where the state folder cannot be written (a read-only sandbox), taking the old data/ in fails; schema
+    sends nothing and reads no state, so it still prints its description (exit 0) and says the failure on stderr in
+    one line, while a read in the same place stops before opening a tab or sending anything, as before."""
+    skill = install(world.root)
+    old_state(skill, person=CHALLENGE, counter=7)
+    world.state_home.mkdir(parents=True)
+    world.state_home.chmod(0o500)  # nothing can be made under it
+    try:
+        done = subprocess.run([sys.executable, str(skill / 'scripts/cli.py'), 'x', 'schema', 'result'],
+                              capture_output=True, text=True, env=world.env(), timeout=120)
+        assert done.returncode == 0, done.stdout
+        result = json.loads(done.stdout)
+        assert result['ok'] and result['command'] == 'schema' and result['results'], result
+        assert len(done.stderr.strip().splitlines()) == 1 and 'old data/' in done.stderr, done.stderr
+        for platform, args in (('x', ('profile', '@author_a')), ('reddit', ('sub', 'r/python'))):
+            code, result = world.run(skill, *args, platform=platform)
+            assert code in (5, 6) and not result['ok'], result
+        assert world.requests() == []
+    finally:
+        world.state_home.chmod(0o700)
 
 
 def test_a_valid_block_and_a_broken_file_in_one_old_state_each_stand_in_turn(world):
