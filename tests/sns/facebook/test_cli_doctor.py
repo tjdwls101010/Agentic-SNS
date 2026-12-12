@@ -292,7 +292,7 @@ def test_unblock_records_the_check_in_the_request_log(browser):
 def test_help_explains_doctor_on_its_own():
     done = subprocess.run([sys.executable, str(CLI), 'facebook', 'doctor', '--help'], capture_output=True, text=True)
     assert done.returncode == 0
-    for word in ('--unblock', 'verification_reason', 'exit codes', '  5  '):
+    for word in ('--unblock', 'verification_reason', 'exit codes', ' 5 blocked'):
         assert word in done.stdout, word
 
 

@@ -461,7 +461,7 @@ def test_unblock_of_a_block_recorded_for_no_known_account_is_lifted_by_a_clean_a
 def test_help_explains_doctor_on_its_own():
     done = subprocess.run([sys.executable, str(CLI), 'x', 'doctor', '--help'], capture_output=True, text=True)
     assert done.returncode == 0
-    for word in ('--unblock', 'verification_reason', 'exit codes', '  5  '):
+    for word in ('--unblock', 'verification_reason', 'exit codes', ' 5 blocked'):
         assert word in done.stdout, word
 
 

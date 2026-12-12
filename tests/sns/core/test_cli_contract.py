@@ -234,3 +234,11 @@ def test_no_observation_date_is_told_to_the_model(capsys):
             cli.main([word, 'schema', *([name] if name else [])])
             out = capsys.readouterr().out
             assert not re.findall(r'20\d\d-\d\d-\d\d', out), (word, name)
+
+
+def test_doctor_lists_exit_10_only_where_a_named_limit_exists():
+    """A named limit (an X operation, a Reddit bucket) is exit 10; Threads, Facebook and Naver Blog limit the whole
+    account, which is a hold (5), so their doctor never returns 10 (review of S4)."""
+    for word, module in REAL_PLATFORMS.items():
+        exits = cli.surface(module, REAL_COMMANDS[word])['doctor']['exits']
+        assert (10 in exits) == (word in ('x', 'reddit')), word
